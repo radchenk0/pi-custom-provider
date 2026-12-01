@@ -67,17 +67,19 @@ install instructions is allowed).
   qwen-class model, thinking high); verdict + nits recorded in the SDD
   ledger; Critical/Important fixed before shipping.
 
-## Plans & records
+## Plans & records (local-only, gitignored)
 
-- **Public** (committed): `docs/superpowers/specs/` — approved designs;
-  `docs/superpowers/plans/` — implementation plans.
-- **Local-only** (gitignored, operator's machine):
-  - `.pi/plans/2026-12-01-pi-custom-provider/` — original
-    `spec.md`, `plan.md`, `acceptance.md` (the shipping checklist; items
-    requiring a real TUI are verified by the operator).
-  - `.superpowers/sdd/` — execution ledgers (`progress.md`), task briefs,
-    test logs. The ledger is the source of truth for task completion and
-    rulings/deviations.
+All plan records live in `.pi/plans/` — one folder per plan, not committed
+(they carry operator-specific context):
+
+- `.pi/plans/2026-12-01-pi-custom-provider/` — original `spec.md`,
+  `plan.md`, `acceptance.md` (the shipping checklist; items requiring a
+  real TUI are verified by the operator).
+- `.pi/plans/2026-12-01-effort-autodetect/` — `spec.md` + `plan.md` for
+  effort auto-detection.
+- `.pi/plans/<slug>/sdd/` — execution ledgers (`progress.md`), task
+  briefs, test logs. The ledger is the source of truth for task
+  completion and rulings/deviations.
 - Live acceptance: `scripts/acceptance-live.mjs` — reads endpoint + key
   from the operator's `models.json` at run time; never prints the key,
   never hardcodes credentials.
