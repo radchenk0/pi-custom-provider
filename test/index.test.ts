@@ -190,3 +190,40 @@ test("login flow wired to the entry: addProvider persists key + registry and reg
     await srv.stop();
   }
 });
+
+test("refresh wires saveAutoMap: detected map lands in the registry, no re-detection", async () => {
+  const QWEN = ["none", "low", "medium", "xhigh"];
+  const srv = await startMockOpenAI([{ id: "m1" }], {
+    onChat: (body) => ({ status: QWEN.includes(body.reasoning_effort ?? "") ? 200 : 400 }),
+  });
+  try {
+    const store = inMemoryAuthStore();
+    await store.storeKey("local", "test-key");
+    writeRegistry({ local: { name: "local", baseUrl: srv.url } });
+
+    const pi = mockPi();
+    createExtension({ authStore: store })(pi.api);
+    const cfg = pi.providers["local"];
+    const models = await cfg.refreshModels({ signal: AbortSignal.timeout(10000) });
+    assert.equal(models.length, 1);
+    assert.equal(models[0].reasoning, true);
+    assert.deepEqual(models[0].thinkingLevelMap, {
+      off: "none", minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null,
+    });
+
+    const { readRegistry } = await import("../src/registry.ts");
+    const entry = readRegistry()["local"];
+    assert.equal(entry.models?.m1?.thinkingLevelMapAuto, true);
+    assert.equal(entry.models?.m1?.reasoning, true);
+    assert.deepEqual(entry.models?.m1?.thinkingLevelMap?.high, null);
+
+    // Second refresh: the persisted map is re-read from the registry — no new probes.
+    const callsAfterFirst = srv.chatCalls.length;
+    const again = await cfg.refreshModels({ signal: AbortSignal.timeout(10000) });
+    assert.equal(again.length, 1);
+    assert.equal(again[0].thinkingLevelMap?.xhigh, "xhigh");
+    assert.equal(srv.chatCalls.length, callsAfterFirst);
+  } finally {
+    await srv.stop();
+  }
+});

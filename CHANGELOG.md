@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.1.4
+
+- Auto-detection of reasoning-effort support — new models on a
+  LiteLLM/OpenAI-compatible server now just work, no manual config.
+  On a live refresh, every model without a `thinkingLevelMap` in the
+  registry gets its accepted effort set from, in order:
+  1. the server's `/v1/model/info` declaration (`reasoning_effort_levels`,
+     one HTTP call, zero GPU traffic) when it provides one;
+  2. otherwise a one-time probe: 7 parallel `max_tokens: 1` chat requests,
+     each effort value; 200 = accepted, 400/other = the model answered so
+     it is a chat model, all-7-404 = the model is not routable here and is
+     hidden from the catalog.
+  The result is built into a `thinkingLevelMap` (unsupported levels hidden
+  from the shift+tab cycle) and saved into the registry entry
+  (`thinkingLevelMapAuto: true`, plus `reasoning: true` when not set
+  explicitly) — detection then never runs again for that model. Re-detect
+  by deleting the model's registry entry.
+- Safety rails: an aborted refresh classifies nothing and saves nothing;
+  probe/declaration errors keep the model visible (never hidden by a
+  transient failure); explicit registry fields (e.g. `reasoning: false`)
+  always win over detection; the offline/warm refresh path stays
+  I/O-free on the network and behaves as before.
+
 ## 0.1.3
 
 - New per-model override: `thinkingLevelMap` in the registry entry's

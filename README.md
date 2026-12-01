@@ -77,12 +77,21 @@ reasoning, text input. Override per model in the registry entry
 
 - `reasoning: true` makes the model a thinking model; pi then offers its
   built-in default levels (`off`–`high`).
-- `thinkingLevelMap` declares exactly which levels your server accepts —
-  the endpoint never reports them, so pi cannot know otherwise (an
-  unsupported level sent to the server results in a 400). `null` hides a
-  level from the shift+tab cycle; a string is the value sent as
-  `reasoning_effort` (or pi's provider default when the key is absent).
-  With the map above the cycle is `low → medium → xhigh`.
+- **Effort levels are auto-detected.** On a live refresh, a model without
+  a `thinkingLevelMap` gets its accepted set from the server's
+  `/v1/model/info` declaration (`reasoning_effort_levels`) when present,
+  otherwise from a one-time probe (7 parallel `max_tokens: 1` chat
+  requests, one per level). The result is saved into the registry entry
+  (`thinkingLevelMapAuto: true`, plus `reasoning: true` when not set
+  explicitly) and detection never runs again for that model — new models
+  added to your server just work. Re-detect by deleting the model's entry
+  under `models`. Non-chat models (all probes 404) are hidden from the
+  catalog; a model is never hidden by probe errors.
+- A `thinkingLevelMap` (auto-saved or hand-written) always wins over
+  detection and declares exactly which levels your server accepts —
+  `null` hides a level from the shift+tab cycle; a string is the value
+  sent as `reasoning_effort` (or pi's provider default when the key is
+  absent). With the map above the cycle is `low → medium → xhigh`.
 - Edits apply on the next start (or `/reload`); the effective catalog is
   also persisted to pi's model store.
 

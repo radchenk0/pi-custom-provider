@@ -109,7 +109,7 @@ test("autodetect: all probes 404 → model hidden (non-chat)", async () => {
 test("autodetect: blanket 400 → model kept, no map (review focus 3)", async () => {
   const srv = await startMockOpenAI([{ id: "qwen" }], {
     onChat: (body) => ({
-      status: body.reasoning_effort === undefined ? 400 : 400,
+      status: 400,
     }),
   });
   try {

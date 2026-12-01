@@ -47,7 +47,7 @@ Failure modes the spec implies but which need explicit pinning; each line's test
   - `function buildThinkingLevelMap(supported: readonly EffortWire[]): ThinkingLevelMap | undefined`
   - `function parseDeclaredLevels(value: unknown): EffortWire[] | null`
 
-- [ ] **Step 1: Write the failing tests** in `test/effort-capabilities.test.ts`:
+- [x] **Step 1: Write the failing tests** in `test/effort-capabilities.test.ts`:
   - `buildThinkingLevelMap([])` → `undefined`.
   - `buildThinkingLevelMap(["none","low","medium","xhigh"])` (the qwen3.8 set) →
     `{ off:"none", minimal:null, low:"low", medium:"medium", high:null, xhigh:"xhigh", max:null }` (exact 7-key object, compare with `deepStrictEqual`).
@@ -56,22 +56,22 @@ Failure modes the spec implies but which need explicit pinning; each line's test
   - `parseDeclaredLevels(["low","low"])` → `["low"]` (dedupe).
   - `parseDeclaredLevels(["auto"])`, `parseDeclaredLevels(null)`, `parseDeclaredLevels("low")`, `parseDeclaredLevels([])` → `null`.
 
-- [ ] **Step 2: Run and verify red**
+- [x] **Step 2: Run and verify red**
 
 Run: `npm test -- test/effort-capabilities.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 3: Implement `src/effort-capabilities.ts`**
+- [x] **Step 3: Implement `src/effort-capabilities.ts`**
 
 `buildThinkingLevelMap`: return `undefined` when `supported.length === 0`; else for each level of `["off","minimal","low","medium","high","xhigh","max"]` set `map[level] = supported.includes(LEVEL_TO_WIRE[level]) ? LEVEL_TO_WIRE[level] : null`.
 `parseDeclaredLevels`: must be an array; keep string members found in `EFFORT_WIRE_VALUES`, dedupe preserving order; `null` when nothing survives or input is not an array.
 
-- [ ] **Step 4: Run and verify green**
+- [x] **Step 4: Run and verify green**
 
 Run: `npm test -- test/effort-capabilities.test.ts`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/effort-capabilities.ts test/effort-capabilities.test.ts
@@ -92,29 +92,29 @@ git commit -m "feat: pure effort-level map builder"
 - Produces:
   - `function fetchDeclaredEfforts(baseUrl: string, key: string, signal: AbortSignal): Promise<Map<string, EffortWire[]> | null>` — `model_name → levels` for entries with a non-null parsed declaration; `null` on ANY failure (non-200, bad shape, network, abort). An empty (but valid) map is a valid answer: nothing declared → caller probes.
 
-- [ ] **Step 1: Extend `mock-server.ts`** with the `modelInfo` route per the file block (keep existing behavior byte-identical when the option is absent).
+- [x] **Step 1: Extend `mock-server.ts`** with the `modelInfo` route per the file block (keep existing behavior byte-identical when the option is absent).
 
-- [ ] **Step 2: Write the failing tests** in `test/model-info-client.test.ts` (mock server on 127.0.0.1):
+- [x] **Step 2: Write the failing tests** in `test/model-info-client.test.ts` (mock server on 127.0.0.1):
   - Declared `[{ model_name: "a", model_info: { reasoning_effort_levels: ["none","low"] } }, { model_name: "b", model_info: { reasoning_effort_levels: null } }]` → map has `a → ["none","low"]`, `b` absent.
   - Server with `modelInfo` unset → HTTP 404 → result `null` (Review Focus 2: non-LiteLLM server).
   - Wrong key → 401 → `null`.
   - `AbortSignal` already aborted → `null`, and the server received NO `/model/info` request (assert via `requestCount`).
 
-- [ ] **Step 3: Run and verify red**
+- [x] **Step 3: Run and verify red**
 
 Run: `npm test -- test/model-info-client.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 4: Implement `src/model-info-client.ts`**
+- [x] **Step 4: Implement `src/model-info-client.ts`**
 
 `fetch(${baseUrl}/model/info, { headers: { Authorization: Bearer key }, signal })`; non-ok → `null`; parse `body.data` array; for each entry with string `model_name` and `parseDeclaredLevels(entry.model_info?.reasoning_effort_levels) !== null` → `map.set(model_name, levels)`; any thrown error → `null`. The error never includes the key.
 
-- [ ] **Step 5: Run and verify green**
+- [x] **Step 5: Run and verify green**
 
 Run: `npm test`
 Expected: all PASS (mock-server extension must not break existing tests).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/model-info-client.ts test/model-info-client.test.ts test/helpers/mock-server.ts
@@ -136,29 +136,29 @@ git commit -m "feat: /model/info client for declared reasoning_effort_levels"
   - `interface EffortProbeResult { chat: boolean; supported: EffortWire[] }`
   - `function probeEffortLevels(baseUrl: string, key: string, modelId: string, signal: AbortSignal): Promise<EffortProbeResult>`
 
-- [ ] **Step 1: Extend `mock-server.ts`** with the `onChat` hook and `chatCalls` recorder per the file block.
+- [x] **Step 1: Extend `mock-server.ts`** with the `onChat` hook and `chatCalls` recorder per the file block.
 
-- [ ] **Step 2: Write the failing tests** in `test/effort-probe.test.ts`:
+- [x] **Step 2: Write the failing tests** in `test/effort-probe.test.ts`:
   - 200 for `none/low/medium/xhigh`, 400 for the rest (vLLM-style effort error) → `chat: true`, `supported` deep-equals `["none","low","medium","xhigh"]` (wire order); `chatCalls` has exactly 7 entries for the model, each with the right `reasoning_effort` and `max_tokens: 1`.
   - All 7 → 404 → `chat: false`, `supported: []`.
   - All 7 → 400 for a non-effort reason → `chat: true`, `supported: []` (Review Focus 3: never hide a routable model).
   - Already-aborted signal → `chat: true` (vacuously "not all 404"), `supported: []`, zero `chatCalls` (Review Focus 4: no classification from an aborted run — the all-404 test above must be the ONLY path to `chat: false`, and aborted requests count as no evidence, not as 404).
 
-- [ ] **Step 3: Run and verify red**
+- [x] **Step 3: Run and verify red**
 
 Run: `npm test -- test/effort-probe.test.ts`
 Expected: FAIL — module not found.
 
-- [ ] **Step 4: Implement `src/effort-probe.ts`**
+- [x] **Step 4: Implement `src/effort-probe.ts`**
 
 For every wire value, concurrently `POST ${baseUrl}/chat/completions`, body `{ model: modelId, messages: [{ role: "user", content: "effort probe" }], max_tokens: 1, reasoning_effort: wire }`, per-request signal `AbortSignal.any([signal, AbortSignal.timeout(20_000)])`. Classify per response: 200 → supported; 404 → four-04 evidence; other status or thrown error → chat evidence only (an abort is "no evidence", not chat evidence — but since `chat` is computed as `!(four-04 count === 7)`, this falls out automatically). `chat = four04 < 7`. The error message (if any propagates) never includes the key.
 
-- [ ] **Step 5: Run and verify green**
+- [x] **Step 5: Run and verify green**
 
 Run: `npm test`
 Expected: all PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/effort-probe.ts test/effort-probe.test.ts test/helpers/mock-server.ts
@@ -178,27 +178,27 @@ git commit -m "feat: parallel max_tokens=1 reasoning-effort probes"
 - Produces:
   - `function recordAutoMap(providerName: string, modelId: string, map: ThinkingLevelMap): void`
 
-- [ ] **Step 1: Write the failing tests** (append to `test/registry.test.ts`, following that file's existing `PI_CODING_AGENT_DIR` temp-dir pattern):
+- [x] **Step 1: Write the failing tests** (append to `test/registry.test.ts`, following that file's existing `PI_CODING_AGENT_DIR` temp-dir pattern):
   - `recordAutoMap` on a fresh registry with a pre-existing entry `{ name: "p", baseUrl: "http://x/v1", models: { m1: {} } }` → file now has `models.m1 = { thinkingLevelMap: <map>, thinkingLevelMapAuto: true, reasoning: true }` (Review Focus 5: `reasoning: true` added only when not set explicitly).
   - Pre-existing `models.m1 = { reasoning: false, contextWindow: 4096 }` → after `recordAutoMap`: `reasoning: false` preserved (user wins), `contextWindow: 4096` preserved, map + marker added.
   - Unknown provider name → no throw, file unchanged.
   - `readRegistry` round-trips `thinkingLevelMap` (nulls and strings) through the JSON file untouched.
 
-- [ ] **Step 2: Run and verify red**
+- [x] **Step 2: Run and verify red**
 
 Run: `npm test -- test/registry.test.ts`
 Expected: FAIL — `recordAutoMap` not exported / type missing.
 
-- [ ] **Step 3: Implement in `src/registry.ts`**
+- [x] **Step 3: Implement in `src/registry.ts`**
 
 `recordAutoMap`: `readRegistryOrEmpty()`; entry = `current[providerName]`; if `!entry` return; `entry.models = { ...entry.models, [modelId]: { ...entry.models?.[modelId], thinkingLevelMap: map, thinkingLevelMapAuto: true, ...(entry.models?.[modelId]?.reasoning === undefined ? { reasoning: true } : {}) } }`; `writeRegistry`.
 
-- [ ] **Step 4: Run and verify green**
+- [x] **Step 4: Run and verify green**
 
 Run: `npm test`
 Expected: all PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/registry.ts test/registry.test.ts
@@ -219,7 +219,7 @@ git commit -m "feat: registry recordAutoMap with thinkingLevelMap override"
   - `getOverrides?: () => Record<string, ModelOverride> | undefined` — read per refresh; falls back to `options.overrides` when absent.
   - `saveAutoMap?: (modelId: string, map: ThinkingLevelMap) => void` — best-effort persist hook.
 
-- [ ] **Step 1: Write the failing tests** (append to `test/discovery.test.ts`; mock server with `onChat` + `modelInfo`; temp registry not needed here — `getOverrides`/`saveAutoMap` are injected seams):
+- [x] **Step 1: Write the failing tests** (append to `test/discovery.test.ts`; mock server with `onChat` + `modelInfo`; temp registry not needed here — `getOverrides`/`saveAutoMap` are injected seams):
   1. **Probe fallback end-to-end:** live model `m` with no override map; `onChat`: 200 for `none/low/medium/xhigh`, 400 else → returned def has the exact qwen map, `reasoning: true`; `saveAutoMap` called once with `(m, <map>)`.
   2. **Declared wins, zero probes:** `modelInfo` declares `m: ["none","low"]`; `onChat` set to throw if called → returned def map = `{ off:"none", minimal:null, low:"low", medium:null, high:null, xhigh:null, max:null }`, `reasoning: true`, `chatCalls` empty.
   3. **Manual map skips detection:** `getOverrides` returns `{ m: { thinkingLevelMap: { off: "none", low: "low" } } }` → def keeps exactly that map (NOT re-detected/overwritten), `onChat` not called, `saveAutoMap` not called.
@@ -229,23 +229,23 @@ git commit -m "feat: registry recordAutoMap with thinkingLevelMap override"
   7. **Warm path frozen:** `allowNetwork: false` + `stored` catalog with a map → returned immediately, mock server `requestCount` unchanged, `onChat`/`modelInfo` never hit.
   8. **Detection failure is non-fatal:** `onChat` throws a network error for every probe and `modelInfo` unset → refresh still returns the model(s) with their pre-detection shape (no map), no throw.
 
-- [ ] **Step 2: Run and verify red**
+- [x] **Step 2: Run and verify red**
 
 Run: `npm test -- test/discovery.test.ts`
 Expected: new tests FAIL (options ignored / no detection), existing ones PASS.
 
-- [ ] **Step 3: Implement in `src/discovery.ts`**
+- [x] **Step 3: Implement in `src/discovery.ts`**
 
 In the live path, after `fetchModels` succeeds, before assembling `lastGood`:
 `const overrides = options.getOverrides?.() ?? options.overrides;`
 collect `undetected = live` models whose `sanitizeThinkingLevelMap(overrides?.[id]?.thinkingLevelMap)` is falsy; if any and not aborted: fetch declared once (`fetchDeclaredEfforts`, `null` on failure); then SEQUENTIALLY per undetected model (7 parallel probes inside): use declared set if present, else `probeEffortLevels`; probe `chat === false` → exclude the model; `buildThinkingLevelMap(set)` → apply to the def, set `reasoning = overrides?.[id]?.reasoning ?? true`, call `options.saveAutoMap?.(id, map)`. Wrap the whole detection block in try/catch (best effort — on error, keep models as pre-detection). Assemble `lastGood` from non-excluded models via `toModelDef(m, overrides?.[m.id])` with the detected map/reasoning layered on top. Publish as before.
 
-- [ ] **Step 4: Run and verify green**
+- [x] **Step 4: Run and verify green**
 
 Run: `npm test`
 Expected: all PASS (existing discovery tests unchanged).
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add src/discovery.ts test/discovery.test.ts
@@ -264,31 +264,31 @@ git commit -m "feat: auto-detect effort levels in live model refresh"
 - Consumes: `readRegistryOrEmpty` (registry), `recordAutoMap` (Task 4), `makeRefreshModels` (Task 5).
 - Produces: no new public surface.
 
-- [ ] **Step 1: Write the failing test** (append to `test/index.test.ts`, following its existing fake-`pi` + `PI_CODING_AGENT_DIR` temp-dir pattern):
+- [x] **Step 1: Write the failing test** (append to `test/index.test.ts`, following its existing fake-`pi` + `PI_CODING_AGENT_DIR` temp-dir pattern):
   - Pre-seed the temp registry with one provider; start the extension with a fake auth store; capture the registered provider config; call its `refreshModels({ signal: AbortSignal.timeout(30_000), allowNetwork: true })` against a mock server (model `m`, `onChat` 200 for `none/low` only).
   - Assert: returned def has the map `{ off:"none", low:"low", ...rest null }`, `reasoning: true`; the registry JSON file now contains `models.m.thinkingLevelMapAuto: true` and the map (the `saveAutoMap` seam reaches the real `recordAutoMap`).
 
-- [ ] **Step 2: Run and verify red**
+- [x] **Step 2: Run and verify red**
 
 Run: `npm test -- test/index.test.ts`
 Expected: FAIL — no map / no registry write.
 
-- [ ] **Step 3: Wire in `src/index.ts`**
+- [x] **Step 3: Wire in `src/index.ts`**
 
 In `registerLiveProvider`, add to `makeRefreshModels({...})`:
 `getOverrides: () => readRegistryOrEmpty()[entry.name]?.models,`
 `saveAutoMap: (id, map) => { try { recordAutoMap(entry.name, id, map); } catch { /* best effort */ } }`
 
-- [ ] **Step 4: Run full suite**
+- [x] **Step 4: Run full suite**
 
 Run: `npm test`
 Expected: all PASS.
 
-- [ ] **Step 5: Bump + changelog**
+- [x] **Step 5: Bump + changelog**
 
 `package.json` → `"version": "0.1.4"`; `CHANGELOG.md` entry: auto-detection of reasoning effort levels (declared via `/model/info` first, `max_tokens: 1` probe fallback, registry persistence with `thinkingLevelMapAuto`, non-chat models hidden, `reasoning: true` auto-set).
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add src/index.ts test/index.test.ts package.json CHANGELOG.md
@@ -303,31 +303,31 @@ git commit -m "feat: wire effort auto-detection end to end; v0.1.4"
 
 **Interfaces:** consumes everything above against the real LiteLLM (`https://owner-litellm.example/v1`, key from `~/.pi/agent/auth.json` → `local.key`).
 
-- [ ] **Step 1: Back up the registry**
+- [x] **Step 1: Back up the registry**
 
 Run: `cp ~/.pi/agent/pi-custom-provider.json /tmp/registry-backup.json`
 Expected: copy exists.
 
-- [ ] **Step 2: Remove the qwen model entry and run detection live**
+- [x] **Step 2: Remove the qwen model entry and run detection live**
 
 Delete `providers.local.models["qwen3.8-27b-fp8"]` from the registry file (keep `reasoning`-irrelevant siblings intact), then run a node script (ESM, `--experimental-strip-types` per repo convention) that calls `makeRefreshModels` exactly as `index.ts` wires it (`getOverrides`/`saveAutoMap` against the real registry, `getKey` from `auth.json`, `allowNetwork: true`) and prints the resulting model list.
 Expected: `qwen3.8-27b-fp8` appears with `reasoning: true` and map `{ off:"none", minimal:null, low:"low", medium:"medium", high:null, xhigh:"xhigh", max:null }`; image/video models (qwen-image-2.1, krea-2, wan-2.2) are ABSENT; the registry file now contains the entry with `thinkingLevelMapAuto: true`.
 
-- [ ] **Step 3: CLI thinking matrix**
+- [x] **Step 3: CLI thinking matrix**
 
 Run for `L` in `low medium high xhigh`:
 `pi -p --no-session --model local/qwen3.8-27b-fp8 --thinking $L -m "Reply with exactly: ok"`
 Expected: all 4 reply `ok` (high → clamped to xhigh), no 400s. (If the CLI reads only the persisted store, re-run the Step 2 script with `publish` wired to the pi store, or trigger via a fresh TUI start — verify which path the CLI uses before judging.)
 
-- [ ] **Step 4: Sub-agent acceptance matrix**
+- [x] **Step 4: Sub-agent acceptance matrix**
 
 Three sub-agents (independent tasks), each: `pi -p --no-session --model local/qwen3.8-27b-fp8 --thinking <low|medium|xhigh> -m "Solve 19*19 and reply with only the number."`
 Expected: all three reply `391`; the provider log shows the matching `thinkingLevel` and zero 400s.
 
-- [ ] **Step 5: Idempotency**
+- [x] **Step 5: Idempotency**
 
 Re-run the Step 2 script: no new probes (registry already has the map), same model list, registry unchanged (diff before/after).
 
-- [ ] **Step 6: Report**
+- [x] **Step 6: Report**
 
 Report results to the operator; leave the registry in the auto-detected state (do NOT restore the backup).

@@ -10,6 +10,8 @@ import { makeRefreshModels } from "./discovery.ts";
 import {
   CorruptRegistryError,
   readRegistry,
+  readRegistryOrEmpty,
+  recordAutoMap,
   writeRegistry,
   type ProviderEntry,
 } from "./registry.ts";
@@ -75,6 +77,10 @@ export function createExtension(options: CreateExtensionOptions = {}) {
           baseUrl: entry.baseUrl,
           getKey: () => store?.readKeySync?.(entry.name),
           overrides: entry.models,
+          // Local (no network) re-read per refresh: an auto-detected map
+          // persisted mid-run applies from the next refresh on.
+          getOverrides: () => readRegistryOrEmpty()[entry.name]?.models,
+          saveAutoMap: (modelId, map) => recordAutoMap(entry.name, modelId, map),
         }),
       });
     };
