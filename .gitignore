@@ -1,3 +1,4 @@
 .pi/plans/
+.superpowers/
 node_modules/
 scripts/acceptance.env

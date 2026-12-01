@@ -32,15 +32,6 @@ export interface CreateExtensionOptions {
   authStore?: AuthStore | null;
 }
 
-// Used only for the login-flow interface when key storage is unavailable;
-// addProvider is the component that actually stores keys and checks for null.
-const NOOP_STORE: AuthStore = {
-  readKey: async () => undefined,
-  storeKey: async () => {},
-  deleteKey: async () => {},
-  readKeySync: () => undefined,
-};
-
 /** Factory seam (tests + future pi changes); the default export wraps it. */
 export function createExtension(options: CreateExtensionOptions = {}) {
   let store: AuthStore | null;
@@ -117,8 +108,17 @@ export function createExtension(options: CreateExtensionOptions = {}) {
       name: ENTRY_NAME,
       oauth: {
         name: ENTRY_NAME,
-        login: makeLoginFlow({ store: store ?? NOOP_STORE, addProvider }),
-        getApiKey: () => undefined,
+        login: makeLoginFlow({ addProvider }),
+        // Identity refresh: ENTRY_CREDENTIAL.expires is MAX_SAFE_INTEGER, so
+        // pi never actually calls it. Present for ExtensionOAuthConfig conformance.
+        refreshToken: async (credentials: {
+          refresh: string;
+          access: string;
+          expires: number;
+        }) => credentials,
+        // The entry provider has no models of its own, so its credential is
+        // never used for a request; "" keeps the return type honest.
+        getApiKey: () => "",
       },
     });
 

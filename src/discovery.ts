@@ -48,7 +48,12 @@ export interface PersistEntry {
 
 export interface RefreshContext {
   signal: AbortSignal;
-  /** false = the caller forbids network I/O for this refresh phase. */
+  /**
+   * false = the caller forbids network I/O for this refresh phase.
+   * Exception (documented in CHANGELOG 0.1.1): with no warm catalog (cold
+   * start, never persisted) one live fetch still happens so a just-added
+   * provider is visible on the very next start.
+   */
   allowNetwork?: boolean;
   /** Persisted catalog entry pi restored for this provider (if any). */
   stored?: { models?: unknown; checkedAt?: number };

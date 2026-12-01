@@ -8,7 +8,6 @@ const agentDir = mkdtempSync(join(tmpdir(), "pi-cp-login-"));
 process.env.PI_CODING_AGENT_DIR = agentDir;
 
 const { makeLoginFlow } = await import("../src/login.ts");
-const { inMemoryAuthStore } = await import("../src/auth-store.ts");
 const { readRegistry, writeRegistry } = await import("../src/registry.ts");
 const { startMockOpenAI } = await import("./helpers/mock-server.ts");
 import type { ProviderEntry } from "../src/registry.ts";
@@ -35,7 +34,6 @@ test("happy path: url → name → key → addProvider once with normalized entr
   try {
     const added: Array<{ entry: ProviderEntry; key: string }> = [];
     const flow = makeLoginFlow({
-      store: inMemoryAuthStore(),
       addProvider: (entry, key) => added.push({ entry, key }),
     });
     const cred = await flow(scriptedCallbacks([srv.url, "local", "test-key"]) as TestCallbacks);
@@ -59,7 +57,6 @@ test("root URL without /v1: confirmation asked; yes continues with normalized ur
     const root = srv.url.replace(/\/v1$/, "");
     const added: ProviderEntry[] = [];
     const flow = makeLoginFlow({
-      store: inMemoryAuthStore(),
       addProvider: (entry) => added.push(entry),
     });
     const cb = scriptedCallbacks([root, "yes", "local", "test-key"]) as TestCallbacks;
@@ -79,7 +76,6 @@ test("root URL without /v1: user answers no → aborted, nothing added", async (
     const root = srv.url.replace(/\/v1$/, "");
     const added: ProviderEntry[] = [];
     const flow = makeLoginFlow({
-      store: inMemoryAuthStore(),
       addProvider: (entry) => added.push(entry),
     });
     await assert.rejects(flow(scriptedCallbacks([root, "no"]) as TestCallbacks), /cancel/i);
@@ -94,7 +90,6 @@ test("bad key: endpoint check fails, nothing persisted", async () => {
   try {
     const added: ProviderEntry[] = [];
     const flow = makeLoginFlow({
-      store: inMemoryAuthStore(),
       addProvider: (entry) => added.push(entry),
     });
     await assert.rejects(
@@ -117,7 +112,6 @@ test("name collision: second server gets re-prompt with <name>-2 suggestion", as
   try {
     // Simulate Task 5's addProvider side effect: persist the registry entry.
     const flow = makeLoginFlow({
-      store: inMemoryAuthStore(),
       addProvider: (entry, key) => {
         void key;
         writeRegistry({ ...readRegistry(), [entry.name]: entry });
@@ -142,7 +136,6 @@ test("invalid slug name: re-prompted, not a crash", async () => {
   try {
     const added: ProviderEntry[] = [];
     const flow = makeLoginFlow({
-      store: inMemoryAuthStore(),
       addProvider: (entry, key) => added.push(entry),
     });
     const cb = scriptedCallbacks([srv.url, "My Server", "my-server", "test-key"]) as TestCallbacks;
@@ -160,7 +153,6 @@ test("built-in provider names are rejected", async () => {
   try {
     const added: ProviderEntry[] = [];
     const flow = makeLoginFlow({
-      store: inMemoryAuthStore(),
       addProvider: (entry) => added.push(entry),
     });
     const cb = scriptedCallbacks([srv.url, "openai", "myserver", "test-key"]) as TestCallbacks;

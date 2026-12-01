@@ -6,11 +6,12 @@
  */
 import { fetchModels } from "./discovery.ts";
 import { normalizeBaseUrl, readRegistry, type ProviderEntry } from "./registry.ts";
-import type { AuthStore } from "./auth-store.ts";
 
 export interface LoginFlowDeps {
-  store: AuthStore;
-  /** Called ONLY after the endpoint check succeeds (Task 5 registers + persists). */
+  /**
+   * Called ONLY after the endpoint check succeeds; the caller performs key
+   * storage, registry write, and live registration (see createExtension).
+   */
   addProvider: (entry: ProviderEntry, key: string) => void | Promise<void>;
 }
 
@@ -110,9 +111,6 @@ async function chooseName(
 export function makeLoginFlow(deps: LoginFlowDeps): (
   callbacks: OAuthLoginCallbacksLite,
 ) => Promise<{ refresh: string; access: string; expires: number }> {
-  // deps.store is part of the interface for Task 5's wiring; the flow itself
-  // delegates all persistence to deps.addProvider (which stores the key).
-  void deps.store;
   const ask = (callbacks: OAuthLoginCallbacksLite) => (message: string) =>
     callbacks.onPrompt({ message }).then((r) => r.trim());
 

@@ -100,7 +100,6 @@ test("seeded registry without stored key: registered, refreshModels resolves [] 
 
 test("corrupt registry: factory does not throw, entry registered, file untouched", async () => {
   writeFileSync(registryPath(), "{ corrupt !!", "utf8");
-  const before = writeFileSync; // capture bytes for comparison
   const { readFileSync } = await import("node:fs");
   const bytesBefore = readFileSync(registryPath(), "utf8");
 
@@ -118,7 +117,6 @@ test("corrupt registry: factory does not throw, entry registered, file untouched
     notes.some((n) => /corrupt/i.test(n)),
     `expected a corrupt-registry notification, got: ${JSON.stringify(notes)}`,
   );
-  void before;
 });
 
 test("auth store unavailable (null): providers still register", async () => {
