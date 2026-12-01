@@ -47,6 +47,45 @@ Removal:
 /pi-custom-provider remove local # unregister + delete registry entry + delete key
 ```
 
+## Per-model metadata
+
+The OpenAI-compatible `GET /models` endpoint only provides model ids, so
+pi applies defaults: 128K context window, 8192 max output tokens, no
+reasoning, text input. Override per model in the registry entry
+(`~/.pi/agent/pi-custom-provider.json`), `models` map:
+
+```jsonc
+{
+  "local": {
+    "name": "local",
+    "baseUrl": "https://example.com/llm-abc123/v1",
+    "models": {
+      "my-model-27b": {
+        "contextWindow": 262144,
+        "maxTokens": 16384,
+        "reasoning": true,
+        "input": ["text", "image"],
+        "thinkingLevelMap": {
+          "off": null, "minimal": null, "low": "low",
+          "medium": "medium", "high": null, "xhigh": "xhigh", "max": null
+        }
+      }
+    }
+  }
+}
+```
+
+- `reasoning: true` makes the model a thinking model; pi then offers its
+  built-in default levels (`off`–`high`).
+- `thinkingLevelMap` declares exactly which levels your server accepts —
+  the endpoint never reports them, so pi cannot know otherwise (an
+  unsupported level sent to the server results in a 400). `null` hides a
+  level from the shift+tab cycle; a string is the value sent as
+  `reasoning_effort` (or pi's provider default when the key is absent).
+  With the map above the cycle is `low → medium → xhigh`.
+- Edits apply on the next start (or `/reload`); the effective catalog is
+  also persisted to pi's model store.
+
 ## Security
 
 - The key is stored in pi's own credential store (`~/.pi/agent/auth.json`)

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.3
+
+- New per-model override: `thinkingLevelMap` in the registry entry's
+  `models` map. The OpenAI-compatible endpoint never reports which
+  reasoning efforts a model accepts, so pi offers its built-in defaults
+  (`off`–`high`) and an unsupported level results in a 400 from the
+  server. The map declares exactly which levels the server accepts:
+  `null` hides a level from the shift+tab cycle, a string is the value
+  sent as `reasoning_effort` (absent key = pi's default). Malformed maps
+  (user-edited registry, persisted catalog) are sanitized, never fatal.
+- Fixed: registry override edits did not take effect until the next
+  successful live fetch. With a warm persisted catalog pi performs no
+  network refresh at all in some flows, so the stale store kept serving
+  pre-edit metadata. Stored restore now re-applies the current registry
+  overrides, making the registry the source of truth on every start.
+
 ## 0.1.2
 
 - `/login` with a corrupt registry file no longer aborts mid-flow: the name

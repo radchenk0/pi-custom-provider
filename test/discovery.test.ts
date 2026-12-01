@@ -301,3 +301,127 @@ test("legacy ctx without allowNetwork still fetches live", async () => {
     await srv.stop();
   }
 });
+
+test("makeRefreshModels applies a thinkingLevelMap override", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const refresh = makeRefreshModels({
+      baseUrl: srv.url,
+      getKey: () => "test-key",
+      overrides: {
+        "model-a": {
+          reasoning: true,
+          thinkingLevelMap: { off: null, minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null },
+        },
+      },
+    });
+    const models = await refresh({ signal: AbortSignal.timeout(5000) });
+    assert.deepEqual(models[0].thinkingLevelMap, {
+      off: null, minimal: null, low: "low", medium: "medium", high: null, xhigh: "xhigh", max: null,
+    });
+    assert.equal(models[1].thinkingLevelMap, undefined);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("makeRefreshModels sanitizes a malformed thinkingLevelMap override", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const refresh = makeRefreshModels({
+      baseUrl: srv.url,
+      getKey: () => "test-key",
+      overrides: {
+        "model-a": {
+          // user-edited registry: bogus key, non string|null value, one valid entry
+          thinkingLevelMap: { bogus: "x", low: 42, medium: "medium" },
+        },
+      },
+    });
+    const models = await refresh({ signal: AbortSignal.timeout(5000) });
+    assert.deepEqual(models[0].thinkingLevelMap, { medium: "medium" });
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("stored catalog restores thinkingLevelMap", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const stored = defineStoredCatalog([
+      {
+        id: "model-a",
+        name: "model-a",
+        reasoning: true,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 8192,
+        thinkingLevelMap: { low: "low", xhigh: "xhigh" },
+      },
+    ]);
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({ signal: AbortSignal.timeout(5000), allowNetwork: false, stored });
+    assert.equal(models.length, 1);
+    assert.deepEqual(models[0].thinkingLevelMap, { low: "low", xhigh: "xhigh" });
+    assert.equal(srv.requestCount, 0);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("stored catalog drops a malformed thinkingLevelMap", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const stored = defineStoredCatalog([
+      {
+        id: "model-a",
+        name: "model-a",
+        reasoning: true,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 8192,
+        thinkingLevelMap: "nonsense",
+      },
+    ]);
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({ signal: AbortSignal.timeout(5000), allowNetwork: false, stored });
+    assert.equal(models.length, 1);
+    assert.equal(models[0].thinkingLevelMap, undefined);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("stored restore re-applies current registry overrides (store lags registry)", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    // Stored catalog persisted BEFORE the registry gained a thinkingLevelMap.
+    const stored = defineStoredCatalog([
+      {
+        id: "model-a",
+        name: "model-a",
+        reasoning: true,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 8192,
+      },
+    ]);
+    const refresh = makeRefreshModels({
+      baseUrl: srv.url,
+      getKey: () => "test-key",
+      overrides: {
+        "model-a": { reasoning: true, thinkingLevelMap: { low: "low", xhigh: "xhigh" } },
+      },
+    });
+    const models = await refresh({ signal: AbortSignal.timeout(5000), allowNetwork: false, stored });
+    assert.equal(models.length, 1);
+    // The fresh registry override must win over the stale stored catalog.
+    assert.deepEqual(models[0].thinkingLevelMap, { low: "low", xhigh: "xhigh" });
+    assert.equal(srv.requestCount, 0);
+  } finally {
+    await srv.stop();
+  }
+});

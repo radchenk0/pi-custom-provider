@@ -18,6 +18,15 @@ export interface ModelCost {
   cacheWrite: number;
 }
 
+/**
+ * pi thinking levels, in cycle order. Structurally identical to pi-ai's
+ * ThinkingLevelMap: a map of pi level → the provider value to send, where
+ * null marks the level as unsupported (hidden from the TUI cycle) and a
+ * missing key falls back to pi's provider default.
+ */
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type ThinkingLevelMap = Partial<Record<ThinkingLevel, string | null>>;
+
 export interface ModelDef {
   id: string;
   name: string;
@@ -26,6 +35,8 @@ export interface ModelDef {
   cost: ModelCost;
   contextWindow: number;
   maxTokens: number;
+  /** Supported reasoning effort levels (see ThinkingLevelMap). */
+  thinkingLevelMap?: ThinkingLevelMap;
 }
 
 export interface ModelOverride {
@@ -33,6 +44,7 @@ export interface ModelOverride {
   maxTokens?: number;
   reasoning?: boolean;
   input?: string[];
+  thinkingLevelMap?: ThinkingLevelMap;
 }
 
 /**
@@ -72,6 +84,25 @@ export const DEFAULT_CONTEXT_WINDOW = 128_000;
 export const DEFAULT_MAX_TOKENS = 8_192;
 export const ZERO_COST: ModelCost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 
+const THINKING_LEVELS: readonly ThinkingLevel[] = [
+  "off", "minimal", "low", "medium", "high", "xhigh", "max",
+];
+
+/**
+ * Validate an untrusted thinking level map (registry override or persisted
+ * catalog) into a clean ThinkingLevelMap. Keeps only known levels whose
+ * value is a string or null. Returns undefined when nothing valid remains.
+ */
+export function sanitizeThinkingLevelMap(value: unknown): ThinkingLevelMap | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const out: ThinkingLevelMap = {};
+  for (const level of THINKING_LEVELS) {
+    const raw = (value as Record<string, unknown>)[level];
+    if (raw === null || typeof raw === "string") out[level] = raw;
+  }
+  return Object.keys(out).length > 0 ? out : undefined;
+}
+
 /**
  * GET {baseUrl}/models. `signal` is passed through to fetch so an aborted
  * refresh cancels the in-flight request. Throws on non-200 or non-array
@@ -110,7 +141,7 @@ export async function fetchModels(
 }
 
 function toModelDef(live: LiveModel, override?: ModelOverride): ModelDef {
-  return {
+  const def: ModelDef = {
     id: live.id,
     name: live.name ?? live.id,
     reasoning: override?.reasoning ?? false,
@@ -119,6 +150,27 @@ function toModelDef(live: LiveModel, override?: ModelOverride): ModelDef {
     contextWindow: override?.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
     maxTokens: override?.maxTokens ?? DEFAULT_MAX_TOKENS,
   };
+  const map = sanitizeThinkingLevelMap(override?.thinkingLevelMap);
+  if (map) def.thinkingLevelMap = map;
+  return def;
+}
+
+/**
+ * Re-apply a registry override on top of a restored (or fetched) def.
+ * The registry is the source of truth for per-model metadata; the
+ * persisted store is a cache that can lag behind registry edits, so
+ * restore must not trust stored metadata over the current override.
+ */
+function applyOverride(def: ModelDef, override?: ModelOverride): ModelDef {
+  if (!override) return def;
+  const out = { ...def };
+  if (override.contextWindow !== undefined) out.contextWindow = override.contextWindow;
+  if (override.maxTokens !== undefined) out.maxTokens = override.maxTokens;
+  if (override.reasoning !== undefined) out.reasoning = override.reasoning;
+  if (override.input !== undefined) out.input = override.input;
+  const map = sanitizeThinkingLevelMap(override.thinkingLevelMap);
+  if (map) out.thinkingLevelMap = map;
+  return out;
 }
 
 /** Restore a stored entry back into a full ModelDef, applying defaults. */
@@ -126,7 +178,7 @@ function fromStoredModel(m: unknown): ModelDef | undefined {
   if (typeof m !== "object" || m === null) return undefined;
   const o = m as Record<string, unknown>;
   if (typeof o.id !== "string" || o.id.length === 0) return undefined;
-  return {
+  const def: ModelDef = {
     id: o.id,
     name: typeof o.name === "string" && o.name.length > 0 ? o.name : o.id,
     reasoning: o.reasoning === true,
@@ -139,6 +191,9 @@ function fromStoredModel(m: unknown): ModelDef | undefined {
       typeof o.contextWindow === "number" ? o.contextWindow : DEFAULT_CONTEXT_WINDOW,
     maxTokens: typeof o.maxTokens === "number" ? o.maxTokens : DEFAULT_MAX_TOKENS,
   };
+  const map = sanitizeThinkingLevelMap(o.thinkingLevelMap);
+  if (map) def.thinkingLevelMap = map;
+  return def;
 }
 
 export interface MakeRefreshModelsOptions {
@@ -173,7 +228,8 @@ export function makeRefreshModels(
     if (Array.isArray(storedModels)) {
       const restored = storedModels
         .map(fromStoredModel)
-        .filter((m): m is ModelDef => m !== undefined);
+        .filter((m): m is ModelDef => m !== undefined)
+        .map((m) => applyOverride(m, options.overrides?.[m.id]));
       if (restored.length > 0) lastGood = restored;
     }
 
