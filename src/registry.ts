@@ -6,12 +6,17 @@ import { existsSync, chmodSync, readFileSync, renameSync, writeFileSync } from "
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
+import type { ThinkingLevelMap } from "./discovery.ts";
 
 export interface ModelOverride {
   contextWindow?: number;
   maxTokens?: number;
   reasoning?: boolean;
   input?: ("text" | "image")[];
+  /** Supported reasoning effort levels (see ThinkingLevelMap in discovery.ts). */
+  thinkingLevelMap?: ThinkingLevelMap;
+  /** True when the map was written by auto-detection (visible/editable). */
+  thinkingLevelMapAuto?: boolean;
 }
 
 export interface ProviderEntry {
@@ -88,6 +93,34 @@ export function writeRegistry(entries: Registry): void {
   writeFileSync(tmp, `${JSON.stringify(entries, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   chmodSync(tmp, 0o600);
   renameSync(tmp, path);
+}
+
+/**
+ * Persist an auto-detected thinking level map into the registry:
+ * sets models[modelId].thinkingLevelMap + thinkingLevelMapAuto: true, and
+ * adds reasoning: true ONLY when the user did not set it explicitly. An
+ * unknown provider is a no-op. Existing fields on the model entry are
+ * preserved.
+ */
+export function recordAutoMap(
+  providerName: string,
+  modelId: string,
+  map: ThinkingLevelMap,
+): void {
+  const current = readRegistryOrEmpty();
+  const entry = current[providerName];
+  if (!entry) return;
+  const existing = entry.models?.[modelId];
+  entry.models = {
+    ...entry.models,
+    [modelId]: {
+      ...existing,
+      thinkingLevelMap: map,
+      thinkingLevelMapAuto: true,
+      ...(existing?.reasoning === undefined ? { reasoning: true } : {}),
+    },
+  };
+  writeRegistry(current);
 }
 
 /**

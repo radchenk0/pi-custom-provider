@@ -16,7 +16,9 @@ const {
   writeRegistry,
   normalizeBaseUrl,
   CorruptRegistryError,
+  recordAutoMap,
 } = await import("../src/registry.ts");
+import type { ThinkingLevelMap } from "../src/discovery.ts";
 
 test("agentDir() honors PI_CODING_AGENT_DIR", () => {
   assert.equal(agentDirFn(), agentDir);
@@ -99,4 +101,62 @@ test("readRegistryOrEmpty(): corrupt file → {} (no throw), file untouched", ()
 test("readRegistryOrEmpty(): valid file → its entries", () => {
   writeRegistry({ a: { name: "a", baseUrl: "http://10.0.0.5:8000/v1" } });
   assert.deepEqual(Object.keys(readRegistryOrEmpty()), ["a"]);
+});
+
+const QWEN_MAP: ThinkingLevelMap = {
+  off: "none",
+  minimal: null,
+  low: "low",
+  medium: "medium",
+  high: null,
+  xhigh: "xhigh",
+  max: null,
+};
+
+test("recordAutoMap: fresh entry gets map, auto marker, reasoning: true", () => {
+  writeRegistry({ p: { name: "p", baseUrl: "http://x/v1", models: { m1: {} } } });
+  recordAutoMap("p", "m1", QWEN_MAP);
+  const entry = readRegistry()["p"];
+  assert.deepEqual(entry.models?.m1, {
+    thinkingLevelMap: QWEN_MAP,
+    thinkingLevelMapAuto: true,
+    reasoning: true,
+  });
+});
+
+test("recordAutoMap: explicit reasoning: false and other fields preserved (review focus 5)", () => {
+  writeRegistry({
+    p: {
+      name: "p",
+      baseUrl: "http://x/v1",
+      models: { m1: { reasoning: false, contextWindow: 4096 } },
+    },
+  });
+  recordAutoMap("p", "m1", QWEN_MAP);
+  const entry = readRegistry()["p"];
+  assert.deepEqual(entry.models?.m1, {
+    reasoning: false,
+    contextWindow: 4096,
+    thinkingLevelMap: QWEN_MAP,
+    thinkingLevelMapAuto: true,
+  });
+});
+
+test("recordAutoMap: unknown provider → no throw, file unchanged", () => {
+  const before = readFileSync(registryPath(), "utf8");
+  writeRegistry({ p: { name: "p", baseUrl: "http://x/v1" } });
+  const beforeValid = readFileSync(registryPath(), "utf8");
+  recordAutoMap("ghost", "m1", QWEN_MAP);
+  assert.equal(readFileSync(registryPath(), "utf8"), beforeValid);
+  void before;
+});
+
+test("readRegistry round-trips thinkingLevelMap nulls and strings untouched", () => {
+  writeRegistry({
+    p: { name: "p", baseUrl: "http://x/v1", models: { m1: { thinkingLevelMap: QWEN_MAP } } },
+  });
+  const entry = readRegistry()["p"];
+  assert.deepEqual(entry.models?.m1?.thinkingLevelMap, QWEN_MAP);
+  assert.equal(entry.models?.m1?.thinkingLevelMap?.high, null);
+  assert.equal(entry.models?.m1?.thinkingLevelMap?.off, "none");
 });
