@@ -64,6 +64,21 @@ export function readRegistry(): Registry {
 }
 
 /**
+ * readRegistry() that treats a corrupt manifest as empty instead of
+ * throwing. For flows where a corrupt file must not be a blocker (name
+ * collision checks, post-login writes). The file itself is left as-is;
+ * the next writeRegistry replaces it with valid JSON.
+ */
+export function readRegistryOrEmpty(): Registry {
+  try {
+    return readRegistry();
+  } catch (error) {
+    if (error instanceof CorruptRegistryError) return {};
+    throw error;
+  }
+}
+
+/**
  * Write the registry atomically: serialize → tmp file in the same directory
  * (mode 600) → rename over the target.
  */

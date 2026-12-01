@@ -12,6 +12,7 @@ const {
   agentDir: agentDirFn,
   registryPath,
   readRegistry,
+  readRegistryOrEmpty,
   writeRegistry,
   normalizeBaseUrl,
   CorruptRegistryError,
@@ -87,4 +88,15 @@ test("normalizeBaseUrl appends /v1 to a deeper path without /v1", () => {
 
 test("normalizeBaseUrl trims surrounding whitespace", () => {
   assert.equal(normalizeBaseUrl("  http://10.0.0.5:8000/v1  "), "http://10.0.0.5:8000/v1");
+});
+
+test("readRegistryOrEmpty(): corrupt file → {} (no throw), file untouched", () => {
+  writeFileSync(registryPath(), "{ corrupt !!", "utf8");
+  assert.deepEqual(readRegistryOrEmpty(), {});
+  assert.equal(readFileSync(registryPath(), "utf8"), "{ corrupt !!");
+});
+
+test("readRegistryOrEmpty(): valid file → its entries", () => {
+  writeRegistry({ a: { name: "a", baseUrl: "http://10.0.0.5:8000/v1" } });
+  assert.deepEqual(Object.keys(readRegistryOrEmpty()), ["a"]);
 });

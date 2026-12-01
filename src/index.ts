@@ -81,7 +81,24 @@ export function createExtension(options: CreateExtensionOptions = {}) {
 
     const addProvider = async (entry: ProviderEntry, key: string) => {
       if (store) await store.storeKey(entry.name, key);
-      writeRegistry({ ...readRegistry(), [entry.name]: entry });
+      let current: Record<string, ProviderEntry>;
+      try {
+        current = readRegistry();
+      } catch (error) {
+        if (error instanceof CorruptRegistryError) {
+          // Corrupt after startup (not covered by the startup notification):
+          // the new manifest below replaces the corrupt file, so previous
+          // entries are gone — say so instead of "file left untouched".
+          notifyOnce(
+            "corrupt-registry",
+            "pi-custom-provider: registry file is corrupt; starting fresh — re-add previous providers via /login.",
+          );
+          current = {};
+        } else {
+          throw error;
+        }
+      }
+      writeRegistry({ ...current, [entry.name]: entry });
       registerLiveProvider(entry);
     };
 

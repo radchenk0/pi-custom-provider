@@ -132,6 +132,36 @@ test("auth store unavailable (null): providers still register", async () => {
   }
 });
 
+test("login flow with a corrupt registry: addProvider treats it as empty, no throw, fresh manifest written", async () => {
+  const srv = await startMockOpenAI([{ id: "m1" }]);
+  try {
+    writeFileSync(registryPath(), "{ corrupt !!", "utf8");
+    const store = inMemoryAuthStore();
+    const pi = mockPi();
+    createExtension({ authStore: store })(pi.api);
+
+    const login = pi.providers["pi-custom-provider"].oauth.login;
+    await assert.doesNotReject(async () =>
+      login({
+        onPrompt: async ({ message }: { message: string }) => {
+          if (/URL/i.test(message)) return srv.url;
+          if (/name/i.test(message)) return "freshserver";
+          return "test-key";
+        },
+        onAuth: () => {},
+      }),
+    );
+    // key stored, corrupt file replaced by a valid manifest with only the new entry,
+    // provider live
+    assert.equal(await store.readKey("freshserver"), "test-key");
+    const { readRegistry } = await import("../src/registry.ts");
+    assert.deepEqual(Object.keys(readRegistry()), ["freshserver"]);
+    assert.ok(pi.providers["freshserver"]);
+  } finally {
+    await srv.stop();
+  }
+});
+
 test("login flow wired to the entry: addProvider persists key + registry and registers live", async () => {
   const srv = await startMockOpenAI([{ id: "m1" }]);
   try {

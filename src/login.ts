@@ -5,7 +5,11 @@
  * the endpoint check succeeds.
  */
 import { fetchModels } from "./discovery.ts";
-import { normalizeBaseUrl, readRegistry, type ProviderEntry } from "./registry.ts";
+import {
+  normalizeBaseUrl,
+  readRegistryOrEmpty,
+  type ProviderEntry,
+} from "./registry.ts";
 
 export interface LoginFlowDeps {
   /**
@@ -90,16 +94,20 @@ async function chooseName(
       continue;
     }
     invalidNotice = undefined;
+    // Corrupt manifest → treat as empty: the collision check only needs to
+    // avoid live names, and a corrupt file is treated as empty everywhere
+    // else (startup restore, addProvider).
+    const registry = readRegistryOrEmpty();
     const taken =
       BUILTIN_PROVIDER_NAMES.has(name) ||
-      Object.prototype.hasOwnProperty.call(readRegistry(), name);
+      Object.prototype.hasOwnProperty.call(registry, name);
     if (!taken) return name;
     // Collision: suggest <name>-2, then -3, ...
     let n = 2;
     suggestion = `${name}-${n}`;
     while (
       BUILTIN_PROVIDER_NAMES.has(suggestion) ||
-      Object.prototype.hasOwnProperty.call(readRegistry(), suggestion)
+      Object.prototype.hasOwnProperty.call(registry, suggestion)
     ) {
       n += 1;
       suggestion = `${name}-${n}`;
