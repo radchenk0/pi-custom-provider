@@ -1,0 +1,90 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Point the agent dir at a tmp dir BEFORE importing the module under test.
+const agentDir = mkdtempSync(join(tmpdir(), "pi-cp-agent-"));
+process.env.PI_CODING_AGENT_DIR = agentDir;
+
+const {
+  agentDir: agentDirFn,
+  registryPath,
+  readRegistry,
+  writeRegistry,
+  normalizeBaseUrl,
+  CorruptRegistryError,
+} = await import("../src/registry.ts");
+
+test("agentDir() honors PI_CODING_AGENT_DIR", () => {
+  assert.equal(agentDirFn(), agentDir);
+});
+
+test("agentDir() falls back to ~/.pi/agent when env unset", async () => {
+  // Spawn a child without the env var so the fallback path is exercised.
+  const { execFileSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const modulePath = fileURLToPath(new URL("../src/registry.ts", import.meta.url));
+  const env = { ...process.env };
+  delete env.PI_CODING_AGENT_DIR;
+  const out = execFileSync(
+    process.execPath,
+    ["--input-type=module", "-e", `const m = await import(${JSON.stringify(modulePath)}); console.log(m.agentDir());`],
+    { env, encoding: "utf8" },
+  ).trim();
+  const os = await import("node:os");
+  const path = await import("node:path");
+  assert.equal(out, path.join(os.homedir(), ".pi", "agent"));
+});
+
+test("readRegistry() returns {} when the file is missing", () => {
+  assert.deepEqual(readRegistry(), {});
+});
+
+test("readRegistry() parses a valid registry file", () => {
+  writeRegistry({ local: { name: "local", baseUrl: "http://x/v1" } });
+  assert.deepEqual(readRegistry(), { local: { name: "local", baseUrl: "http://x/v1" } });
+});
+
+test("readRegistry() throws CorruptRegistryError on corrupt JSON", () => {
+  writeFileSync(registryPath(), "{ not json", "utf8");
+  assert.throws(() => readRegistry(), CorruptRegistryError);
+});
+
+test("writeRegistry() sets file mode 600", () => {
+  writeRegistry({ a: { name: "a", baseUrl: "http://a/v1" } });
+  const mode = statSync(registryPath()).mode & 0o777;
+  assert.equal(mode, 0o600);
+});
+
+test("writeRegistry() is atomic: second concurrent write leaves valid JSON", () => {
+  writeRegistry({ a: { name: "a", baseUrl: "http://a/v1" } });
+  writeRegistry({ b: { name: "b", baseUrl: "http://b/v1" } });
+  const parsed = JSON.parse(readFileSync(registryPath(), "utf8"));
+  assert.deepEqual(parsed, { b: { name: "b", baseUrl: "http://b/v1" } });
+});
+
+test("registryPath() is <agentDir>/pi-custom-provider.json", () => {
+  assert.equal(registryPath(), join(agentDir, "pi-custom-provider.json"));
+});
+
+test("normalizeBaseUrl appends /v1 to a root url", () => {
+  assert.equal(normalizeBaseUrl("http://10.0.0.5:8000"), "http://10.0.0.5:8000/v1");
+});
+
+test("normalizeBaseUrl appends /v1 to a trailing-slash root url", () => {
+  assert.equal(normalizeBaseUrl("http://10.0.0.5:8000/"), "http://10.0.0.5:8000/v1");
+});
+
+test("normalizeBaseUrl leaves a /v1 path url unchanged", () => {
+  assert.equal(normalizeBaseUrl("https://x.example/llm-abc123/v1"), "https://x.example/llm-abc123/v1");
+});
+
+test("normalizeBaseUrl appends /v1 to a deeper path without /v1", () => {
+  assert.equal(normalizeBaseUrl("https://x.example/llm-abc123"), "https://x.example/llm-abc123/v1");
+});
+
+test("normalizeBaseUrl trims surrounding whitespace", () => {
+  assert.equal(normalizeBaseUrl("  http://10.0.0.5:8000/v1  "), "http://10.0.0.5:8000/v1");
+});

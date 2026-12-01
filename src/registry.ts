@@ -1,0 +1,98 @@
+/**
+ * Provider registry manifest: <agentDir>/pi-custom-provider.json.
+ * Plain JSON, no secrets (keys live in auth.json via the auth-store bridge).
+ */
+import { existsSync, chmodSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { randomBytes } from "node:crypto";
+
+export interface ModelOverride {
+  contextWindow?: number;
+  maxTokens?: number;
+  reasoning?: boolean;
+  input?: ("text" | "image")[];
+}
+
+export interface ProviderEntry {
+  name: string;
+  baseUrl: string;
+  models?: Record<string, ModelOverride>;
+}
+
+export type Registry = Record<string, ProviderEntry>;
+
+/** Thrown when the registry file exists but is not valid JSON. */
+export class CorruptRegistryError extends Error {
+  constructor(path: string, cause: unknown) {
+    super(`Registry file is corrupt: ${path}`, { cause });
+    this.name = "CorruptRegistryError";
+  }
+}
+
+/** Agent dir: PI_CODING_AGENT_DIR, falling back to ~/.pi/agent. */
+export function agentDir(): string {
+  return process.env.PI_CODING_AGENT_DIR || join(homedir(), ".pi", "agent");
+}
+
+/** Absolute path of the registry manifest. */
+export function registryPath(): string {
+  return join(agentDir(), "pi-custom-provider.json");
+}
+
+/**
+ * Read the registry. Missing file → {}. Corrupt JSON → CorruptRegistryError
+ * (the corrupt file is intentionally NOT rewritten here; callers treat it as
+ * empty and notify).
+ */
+export function readRegistry(): Registry {
+  const path = registryPath();
+  if (!existsSync(path)) return {};
+  let raw: string;
+  try {
+    raw = readFileSync(path, "utf8");
+  } catch (error) {
+    throw new CorruptRegistryError(path, error);
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    return parsed as Registry;
+  } catch (error) {
+    throw new CorruptRegistryError(path, error);
+  }
+}
+
+/**
+ * Write the registry atomically: serialize → tmp file in the same directory
+ * (mode 600) → rename over the target.
+ */
+export function writeRegistry(entries: Registry): void {
+  const path = registryPath();
+  const tmp = join(agentDir(), `pi-custom-provider.json.tmp-${randomBytes(4).toString("hex")}`);
+  writeFileSync(tmp, `${JSON.stringify(entries, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  chmodSync(tmp, 0o600);
+  renameSync(tmp, path);
+}
+
+/**
+ * Normalize a pasted model-server URL: trim whitespace, strip trailing
+ * slashes, and append "/v1" when the path does not already end with a
+ * "/v1" segment. Deeper paths (gateway routing) are kept as-is.
+ */
+export function normalizeBaseUrl(raw: string): string {
+  let url = raw.trim().replace(/\/+$/, "");
+  if (url === "") return url;
+  try {
+    const u = new URL(url);
+    const segments = u.pathname.split("/").filter((s) => s.length > 0);
+    const last = segments[segments.length - 1];
+    if (last !== "v1") {
+      u.pathname = `${u.pathname.replace(/\/+$/, "")}/v1`;
+    }
+    url = u.toString().replace(/\/+$/, "");
+  } catch {
+    // Not a parseable URL; return trimmed input so the caller can reject it.
+  }
+  return url;
+}
