@@ -22,7 +22,7 @@ function parseRegistry(): Registry {
 
 async function listLines(deps: CommandDeps, registry: Registry): Promise<string[]> {
   const names = Object.keys(registry);
-  if (names.length === 0) return ["No custom providers added yet. Use /login → \"Add model server\"."];
+  if (names.length === 0) return ["No custom providers added yet. Use /login → \"Local\"."];
   const lines: string[] = [];
   for (const name of names) {
     const entry = registry[name];

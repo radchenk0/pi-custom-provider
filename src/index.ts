@@ -24,7 +24,7 @@ import { makeLoginFlow } from "./login.ts";
 import { registerCommands } from "./commands.ts";
 
 export const ENTRY_PROVIDER_ID = "pi-custom-provider";
-export const ENTRY_NAME = "Add model server (pi-custom-provider)";
+export const ENTRY_NAME = "Local";
 
 export interface CreateExtensionOptions {
   /**

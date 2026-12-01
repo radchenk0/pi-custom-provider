@@ -1,5 +1,5 @@
 /**
- * The "/login → Add model server" flow: URL → name → key → validate →
+ * The "/login → Local" flow: URL → name → key → validate →
  * addProvider. Nothing is persisted on failure; deps.addProvider (Task 5)
  * performs key storage, registry write, and live registration only after
  * the endpoint check succeeds.

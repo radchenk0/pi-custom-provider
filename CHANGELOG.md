@@ -2,6 +2,8 @@
 
 ## 0.1.4
 
+- The `/login` entry is renamed from "Add model server" to "Local"
+  (pi appends the package name in parentheses automatically).
 - Auto-detection of reasoning-effort support — new models on a
   LiteLLM/OpenAI-compatible server now just work, no manual config.
   On a live refresh, every model without a `thinkingLevelMap` in the

@@ -22,7 +22,7 @@ storage).
 
 ## Add a server
 
-1. `/login` → **Add model server (pi-custom-provider)**.
+1. `/login` → **Sign in with an account** → **Local (pi-custom-provider)**.
 2. Paste the endpoint URL — a missing `/v1` path is appended and shown for
    confirmation.
 3. Choose a provider name (default `local`; collisions suggest `local-2`, …).
