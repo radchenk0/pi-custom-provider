@@ -6,6 +6,16 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 
+export interface ModelInfoEntry {
+  model_name: string;
+  model_info?: { reasoning_effort_levels?: unknown };
+}
+
+export interface MockOpenAIOptions {
+  /** When set, GET /v1/model/info answers { data: modelInfo } (Bearer-checked). */
+  modelInfo?: ModelInfoEntry[];
+}
+
 export interface MockOpenAI {
   url: string;
   stop(): Promise<void>;
@@ -15,6 +25,7 @@ export interface MockOpenAI {
 
 export async function startMockOpenAI(
   models: { id: string; name?: string }[],
+  options: MockOpenAIOptions = {},
 ): Promise<MockOpenAI> {
   let current = models;
   let count = 0;
@@ -28,6 +39,21 @@ export async function startMockOpenAI(
       }
       res.writeHead(200, { "content-type": "application/json" });
       res.end(JSON.stringify({ data: current }));
+      return;
+    }
+    if (req.url === "/v1/model/info") {
+      if (options.modelInfo === undefined) {
+        res.writeHead(404, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "not found" } }));
+        return;
+      }
+      if (req.headers.authorization !== "Bearer test-key") {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "invalid api key" } }));
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ data: options.modelInfo }));
       return;
     }
     res.writeHead(404, { "content-type": "application/json" });
