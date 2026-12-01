@@ -67,6 +67,15 @@ install instructions is allowed).
   qwen-class model, thinking high); verdict + nits recorded in the SDD
   ledger; Critical/Important fixed before shipping.
 
+## Git rules (owner standing orders)
+
+- **NEVER push to the remote without the owner's explicit request.**
+  Commits, rebases, and history edits stay local until the owner
+  explicitly asks to push. Pushing is a separate, owner-initiated step.
+- **NEVER force-push.** No `--force`, no `--force-with-lease`, no rewrite
+  of already-pushed history. If a task seems to require it, stop and ask
+  the owner how to proceed.
+
 ## Plans & records (local-only, gitignored)
 
 All plan records live in `.pi/plans/` — one folder per plan (`<slug>/`),
