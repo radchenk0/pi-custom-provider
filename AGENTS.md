@@ -69,17 +69,15 @@ install instructions is allowed).
 
 ## Plans & records (local-only, gitignored)
 
-All plan records live in `.pi/plans/` — one folder per plan, not committed
-(they carry operator-specific context):
+All plan records live in `.pi/plans/` — one folder per plan (`<slug>/`),
+not committed (they carry operator-specific context):
 
-- `.pi/plans/2026-12-01-pi-custom-provider/` — original `spec.md`,
-  `plan.md`, `acceptance.md` (the shipping checklist; items requiring a
-  real TUI are verified by the operator).
-- `.pi/plans/2026-12-01-effort-autodetect/` — `spec.md` + `plan.md` for
-  effort auto-detection.
-- `.pi/plans/<slug>/sdd/` — execution ledgers (`progress.md`), task
-  briefs, test logs. The ledger is the source of truth for task
-  completion and rulings/deviations.
+- `<slug>/spec.md`, `<slug>/plan.md`, and optionally `<slug>/acceptance.md`
+  — design, implementation plan, and the shipping checklist (items
+  requiring a real TUI are verified by the operator).
+- `<slug>/sdd/` — execution ledgers (`progress.md`), task briefs, test
+  logs. The ledger is the source of truth for task completion and
+  rulings/deviations.
 - Live acceptance: `scripts/acceptance-live.mjs` — reads endpoint + key
   from the operator's `models.json` at run time; never prints the key,
   never hardcodes credentials.
