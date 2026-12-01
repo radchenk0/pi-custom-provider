@@ -11,9 +11,20 @@ export interface ModelInfoEntry {
   model_info?: { reasoning_effort_levels?: unknown };
 }
 
+export interface ChatCall {
+  model: string;
+  reasoning_effort?: string;
+  max_tokens?: number;
+}
+
 export interface MockOpenAIOptions {
   /** When set, GET /v1/model/info answers { data: modelInfo } (Bearer-checked). */
   modelInfo?: ModelInfoEntry[];
+  /**
+   * Handler for POST /v1/chat/completions (Bearer-checked, default 404).
+   * Every call is recorded in chatCalls regardless of the handler.
+   */
+  onChat?: (body: ChatCall, auth: string | undefined) => { status: number };
 }
 
 export interface MockOpenAI {
@@ -21,6 +32,7 @@ export interface MockOpenAI {
   stop(): Promise<void>;
   setModels(models: { id: string; name?: string }[]): void;
   requestCount: number;
+  chatCalls: ChatCall[];
 }
 
 export async function startMockOpenAI(
@@ -29,8 +41,31 @@ export async function startMockOpenAI(
 ): Promise<MockOpenAI> {
   let current = models;
   let count = 0;
+  const chatCalls: ChatCall[] = [];
   const server: Server = createServer((req, res) => {
     count++;
+    if (req.url === "/v1/chat/completions" && req.method === "POST") {
+      if (req.headers.authorization !== "Bearer test-key") {
+        res.writeHead(401, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: { message: "invalid api key" } }));
+        return;
+      }
+      let raw = "";
+      req.on("data", (chunk) => (raw += chunk));
+      req.on("end", () => {
+        let body: ChatCall = {};
+        try {
+          body = JSON.parse(raw) as ChatCall;
+        } catch {
+          // malformed body: record empty, answer via handler
+        }
+        chatCalls.push(body);
+        const status = options.onChat ? options.onChat(body, req.headers.authorization).status : 404;
+        res.writeHead(status, { "content-type": "application/json" });
+        res.end(JSON.stringify(status === 200 ? { choices: [] } : { error: { message: "probe" } }));
+      });
+      return;
+    }
     if (req.url === "/v1/models") {
       if (req.headers.authorization !== "Bearer test-key") {
         res.writeHead(401, { "content-type": "application/json" });
@@ -63,6 +98,7 @@ export async function startMockOpenAI(
   const { port } = server.address() as AddressInfo;
   return {
     url: `http://127.0.0.1:${port}/v1`,
+    chatCalls,
     async stop() {
       await new Promise<void>((resolve, reject) =>
         server.close((err) => (err ? reject(err) : resolve())),
