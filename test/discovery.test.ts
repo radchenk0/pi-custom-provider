@@ -153,3 +153,151 @@ test("abort signal cancels an in-flight refresh", async () => {
     server.close();
   }
 });
+
+// --- persisted catalog (llama.cpp pattern) ---
+
+const defineStoredCatalog = (models: unknown[]) => ({ models, checkedAt: 123 });
+
+test("allowNetwork:false + stored catalog: restored instantly, no fetch", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const stored = defineStoredCatalog([
+      {
+        id: "model-a",
+        name: "model-a",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 8192,
+      },
+      {
+        id: "model-b",
+        name: "Model B",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 8192,
+      },
+    ]);
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({
+      signal: AbortSignal.timeout(5000),
+      allowNetwork: false,
+      stored,
+    });
+    assert.deepEqual(models.map((m) => m.id), ["model-a", "model-b"]);
+    assert.equal(srv.requestCount, 0);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("allowNetwork:false cold: fetches live once (catalog not yet persisted)", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({ signal: AbortSignal.timeout(5000), allowNetwork: false });
+    assert.equal(models.length, 2);
+    assert.equal(srv.requestCount, 1);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("allowNetwork:false warm (fetched earlier in process): no second fetch", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    await refresh({ signal: AbortSignal.timeout(5000) });
+    assert.equal(srv.requestCount, 1);
+    const models = await refresh({ signal: AbortSignal.timeout(5000), allowNetwork: false });
+    assert.equal(models.length, 2);
+    assert.equal(srv.requestCount, 1);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("successful fetch persists the catalog via context.publish", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const published: Array<{ persist?: unknown }> = [];
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({
+      signal: AbortSignal.timeout(5000),
+      publish: async (pub) => {
+        published.push(pub);
+        return true;
+      },
+    });
+    assert.equal(models.length, 2);
+    const persist = published.flatMap((p) => (p.persist ? [p.persist] : []));
+    assert.equal(persist.length, 1);
+    const entry = persist[0] as { models: { id: string }[]; checkedAt: number };
+    assert.deepEqual(entry.models.map((m) => m.id), ["model-a", "model-b"]);
+    assert.equal(typeof entry.checkedAt, "number");
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("publish rejection does not fail the refresh", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({
+      signal: AbortSignal.timeout(5000),
+      publish: async () => {
+        throw new Error("store full");
+      },
+    });
+    assert.equal(models.length, 2);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("stored catalog entries are validated and defaulted", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const stored = defineStoredCatalog([
+      { id: "model-a" }, // partial: defaults applied
+      { name: "no id" }, // invalid: dropped
+      "junk", // invalid: dropped
+    ]);
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({
+      signal: AbortSignal.timeout(5000),
+      allowNetwork: false,
+      stored,
+    });
+    assert.deepEqual(models, [
+      {
+        id: "model-a",
+        name: "model-a",
+        reasoning: false,
+        input: ["text"],
+        cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+        contextWindow: 128000,
+        maxTokens: 8192,
+      },
+    ]);
+    assert.equal(srv.requestCount, 0);
+  } finally {
+    await srv.stop();
+  }
+});
+
+test("legacy ctx without allowNetwork still fetches live", async () => {
+  const srv = await startMockOpenAI(MODELS);
+  try {
+    const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
+    const models = await refresh({ signal: AbortSignal.timeout(5000) });
+    assert.equal(models.length, 2);
+    assert.equal(srv.requestCount, 1);
+  } finally {
+    await srv.stop();
+  }
+});

@@ -1,6 +1,6 @@
 {
   "name": "pi-custom-provider",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Add OpenAI-compatible model servers to pi through /login, with a live model catalog",
   "keywords": ["pi-package"],
   "type": "module",

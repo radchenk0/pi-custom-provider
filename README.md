@@ -5,6 +5,11 @@ native `/login` flow. The model catalog is fetched **live** from
 `GET {baseUrl}/models` on every refresh, so model lineup changes on the
 server show up in `/model` without reinstalling or editing `models.json`.
 
+The catalog is also persisted to pi's model store (the same mechanism the
+built-in llama.cpp provider uses), so a warm start restores your models
+instantly and `pi -p --model <provider>/<id>` never races the live fetch.
+When the server is unreachable the last-good catalog is served instead.
+
 ## Install
 
 ```sh

@@ -1,2 +1,3 @@
 .pi/plans/
 node_modules/
+scripts/acceptance.env
