@@ -15,6 +15,11 @@ export interface AuthStore {
   readKey(provider: string): Promise<string | undefined>;
   storeKey(provider: string, key: string): Promise<void>;
   deleteKey(provider: string): Promise<void>;
+  /**
+   * Synchronous key read for refreshModels' lazy getKey. Real store: host
+   * readStoredCredential (one-off file read). In-memory store: internal map.
+   */
+  readKeySync?(provider: string): string | undefined;
 }
 
 /** Thrown when the host AuthStorage module cannot be imported/used. */
@@ -50,6 +55,7 @@ interface HostAuthStorageModule {
     fromStorage(backend: HostAuthStorageBackend): HostAuthStorage;
   };
   InMemoryAuthStorageBackend: new () => HostAuthStorageBackend;
+  readStoredCredential(providerId: string, authPath?: string): HostCredential | undefined;
 }
 
 /**
@@ -118,6 +124,7 @@ function loadHostModule(): HostAuthStorageModule {
 }
 
 function wrap(storage: HostAuthStorage): AuthStore {
+  const authPath = join(agentDir(), "auth.json");
   return {
     async readKey(provider) {
       const cred = await storage.read(provider);
@@ -128,6 +135,10 @@ function wrap(storage: HostAuthStorage): AuthStore {
     },
     async deleteKey(provider) {
       await storage.delete(provider);
+    },
+    readKeySync(provider) {
+      const cred = loadHostModule().readStoredCredential(provider, authPath);
+      return cred?.type === "api_key" ? (cred.key ?? undefined) : undefined;
     },
   };
 }
@@ -148,5 +159,20 @@ export function defaultAuthStore(): AuthStore {
 export function inMemoryAuthStore(): AuthStore {
   const mod = loadHostModule();
   const storage = mod.AuthStorage.fromStorage(new mod.InMemoryAuthStorageBackend());
-  return wrap(storage);
+  const base = wrap(storage);
+  const keys = new Map<string, string>();
+  return {
+    ...base,
+    async storeKey(provider, key) {
+      await base.storeKey(provider, key);
+      keys.set(provider, key);
+    },
+    async deleteKey(provider) {
+      await base.deleteKey(provider);
+      keys.delete(provider);
+    },
+    readKeySync(provider) {
+      return keys.get(provider);
+    },
+  };
 }

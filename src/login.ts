@@ -11,7 +11,7 @@ import type { AuthStore } from "./auth-store.ts";
 export interface LoginFlowDeps {
   store: AuthStore;
   /** Called ONLY after the endpoint check succeeds (Task 5 registers + persists). */
-  addProvider: (entry: ProviderEntry, key: string) => void;
+  addProvider: (entry: ProviderEntry, key: string) => void | Promise<void>;
 }
 
 /** The subset of pi's legacy oauth login callbacks this flow uses. */
@@ -151,7 +151,7 @@ export function makeLoginFlow(deps: LoginFlowDeps): (
     }
 
     // 5. Persist + register (Task 5). Success message with the model count.
-    deps.addProvider({ name, baseUrl }, key);
+    await deps.addProvider({ name, baseUrl }, key);
     callbacks.onProgress?.(
       `Provider "${name}" added with ${modelCount} model(s). Available in /model.`,
     );
