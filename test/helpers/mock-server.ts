@@ -21,10 +21,12 @@ export interface MockOpenAIOptions {
   /** When set, GET /v1/model/info answers { data: modelInfo } (Bearer-checked). */
   modelInfo?: ModelInfoEntry[];
   /**
-   * Handler for POST /v1/chat/completions (Bearer-checked, default 404).
-   * Every call is recorded in chatCalls regardless of the handler.
+   * Handler for POST /v1/chat/completions. Default (no handler): 400 — a
+   * chat endpoint that rejects every probe value (a chat model without
+   * effort support). Return 404 for non-chat models. Every call is
+   * recorded in chatCalls regardless of the handler.
    */
-  onChat?: (body: ChatCall, auth: string | undefined) => { status: number };
+  onChat?: (body: ChatCall, auth: string | undefined) => { status: number } | Promise<{ status: number }>;
 }
 
 export interface MockOpenAI {
@@ -52,7 +54,7 @@ export async function startMockOpenAI(
       }
       let raw = "";
       req.on("data", (chunk) => (raw += chunk));
-      req.on("end", () => {
+      req.on("end", async () => {
         let body: ChatCall = {};
         try {
           body = JSON.parse(raw) as ChatCall;
@@ -60,7 +62,8 @@ export async function startMockOpenAI(
           // malformed body: record empty, answer via handler
         }
         chatCalls.push(body);
-        const status = options.onChat ? options.onChat(body, req.headers.authorization).status : 404;
+        const result = options.onChat ? await options.onChat(body, req.headers.authorization) : { status: 400 };
+        const status = result.status;
         res.writeHead(status, { "content-type": "application/json" });
         res.end(JSON.stringify(status === 200 ? { choices: [] } : { error: { message: "probe" } }));
       });

@@ -87,11 +87,22 @@ test("makeRefreshModels applies per-id overrides", async () => {
 test("endpoint dies mid-life: next refresh returns the previous list (no throw)", async () => {
   const srv = await startMockOpenAI(MODELS);
   const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
-  const first = await refresh({ signal: AbortSignal.timeout(5000) });
-  assert.equal(first.length, 2);
-  await srv.stop();
-  const second = await refresh({ signal: AbortSignal.timeout(5000) });
-  assert.deepEqual(second, first);
+  let stopped = false;
+  const stopOnce = async () => {
+    if (!stopped) {
+      stopped = true;
+      await srv.stop();
+    }
+  };
+  try {
+    const first = await refresh({ signal: AbortSignal.timeout(5000) });
+    assert.equal(first.length, 2);
+    await stopOnce();
+    const second = await refresh({ signal: AbortSignal.timeout(5000) });
+    assert.deepEqual(second, first);
+  } finally {
+    await stopOnce();
+  }
 });
 
 test("endpoint never succeeded: refresh returns []", async () => {
@@ -200,7 +211,8 @@ test("allowNetwork:false cold: fetches live once (catalog not yet persisted)", a
     const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
     const models = await refresh({ signal: AbortSignal.timeout(5000), allowNetwork: false });
     assert.equal(models.length, 2);
-    assert.equal(srv.requestCount, 1);
+    // 1x /models + 1x /model/info + 7 effort probes per model (2 models)
+    assert.equal(srv.requestCount, 16);
   } finally {
     await srv.stop();
   }
@@ -211,10 +223,10 @@ test("allowNetwork:false warm (fetched earlier in process): no second fetch", as
   try {
     const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
     await refresh({ signal: AbortSignal.timeout(5000) });
-    assert.equal(srv.requestCount, 1);
+    assert.equal(srv.requestCount, 16);
     const models = await refresh({ signal: AbortSignal.timeout(5000), allowNetwork: false });
     assert.equal(models.length, 2);
-    assert.equal(srv.requestCount, 1);
+    assert.equal(srv.requestCount, 16);
   } finally {
     await srv.stop();
   }
@@ -296,7 +308,8 @@ test("legacy ctx without allowNetwork still fetches live", async () => {
     const refresh = makeRefreshModels({ baseUrl: srv.url, getKey: () => "test-key" });
     const models = await refresh({ signal: AbortSignal.timeout(5000) });
     assert.equal(models.length, 2);
-    assert.equal(srv.requestCount, 1);
+    // 1x /models + 1x /model/info + 7 effort probes per model (2 models)
+    assert.equal(srv.requestCount, 16);
   } finally {
     await srv.stop();
   }

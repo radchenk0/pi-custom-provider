@@ -29,7 +29,7 @@ test("probe: 200-set and 400-set → chat, supported in wire order, 7 max_tokens
 });
 
 test("probe: all 404 → not a chat model, nothing supported", async () => {
-  const mock = await startMockOpenAI([{ id: "img" }]); // default onChat → 404
+  const mock = await startMockOpenAI([{ id: "img" }], { onChat: () => ({ status: 404 }) });
   try {
     const result = await probeEffortLevels(mock.url, "test-key", "img", AbortSignal.timeout(5000));
     assert.equal(result.chat, false);

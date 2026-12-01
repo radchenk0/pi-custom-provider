@@ -1,3 +1,7 @@
+import { buildThinkingLevelMap } from "./effort-capabilities.ts";
+import { fetchDeclaredEfforts } from "./model-info-client.ts";
+import { probeEffortLevels } from "./effort-probe.ts";
+
 /**
  * Discovery — live model catalog from an OpenAI-compatible server.
  *
@@ -202,7 +206,18 @@ export interface MakeRefreshModelsOptions {
   getKey: () => string | undefined;
   /** Optional per-id metadata overrides from the registry entry. */
   overrides?: Record<string, ModelOverride>;
+  /**
+   * Live registry read per refresh (preferred over the static `overrides`
+   * snapshot: a map persisted mid-run applies on the next refresh). The
+   * read is local file access only — never network.
+   */
+  getOverrides?: () => Record<string, ModelOverride> | undefined;
+  /** Persist an auto-detected (or server-declared) map; failures are non-fatal. */
+  saveAutoMap?: (modelId: string, map: ThinkingLevelMap) => void;
 }
+
+/** Per-model detection outcome: map to apply, and whether the model is hidden (all probes 404). */
+type Detected = { map?: ThinkingLevelMap; hidden: boolean };
 
 /**
  * Build the refreshModels callback handed to pi.registerProvider.
@@ -223,13 +238,17 @@ export function makeRefreshModels(
   let lastGood: ModelDef[] = [];
 
   return async (ctx) => {
+    // Fresh local read of the registry each refresh (no network): a map
+    // persisted mid-run (auto-detection) applies from the next refresh on.
+    const overrides = options.getOverrides?.() ?? options.overrides ?? {};
+
     // Restore the persisted catalog (if pi handed us one) into lastGood.
     const storedModels = ctx.stored?.models;
     if (Array.isArray(storedModels)) {
       const restored = storedModels
         .map(fromStoredModel)
         .filter((m): m is ModelDef => m !== undefined)
-        .map((m) => applyOverride(m, options.overrides?.[m.id]));
+        .map((m) => applyOverride(m, overrides[m.id]));
       if (restored.length > 0) lastGood = restored;
     }
 
@@ -247,7 +266,49 @@ export function makeRefreshModels(
     } catch {
       return lastGood;
     }
-    lastGood = live.map((m) => toModelDef(m, options.overrides?.[m.id]));
+
+    // Effort-level detection for models without a manual/auto map.
+    // Any abort mid-detection = "no evidence": return lastGood unchanged,
+    // save nothing (the never-throws contract holds).
+    const detected = new Map<string, Detected>();
+    const needingDetection = live.filter(
+      (m) => overrides[m.id]?.thinkingLevelMap === undefined,
+    );
+    if (needingDetection.length > 0) {
+      const declared = await fetchDeclaredEfforts(options.baseUrl, key, ctx.signal);
+      const toProbe: string[] = [];
+      for (const m of needingDetection) {
+        const levels = declared?.get(m.id);
+        if (levels !== undefined) {
+          const map = buildThinkingLevelMap(levels);
+          detected.set(m.id, { map, hidden: false });
+          saveAutoMap(options, m.id, map);
+        } else {
+          toProbe.push(m.id);
+        }
+      }
+      if (ctx.signal.aborted) return lastGood;
+      for (const id of toProbe) {
+        const probe = await probeEffortLevels(options.baseUrl, key, id, ctx.signal);
+        if (ctx.signal.aborted) return lastGood;
+        const map = probe.supported.length > 0 ? buildThinkingLevelMap(probe.supported) : undefined;
+        detected.set(id, { map, hidden: !probe.chat });
+        saveAutoMap(options, id, map);
+      }
+    }
+
+    lastGood = live
+      .filter((m) => !(detected.get(m.id)?.hidden ?? false))
+      .map((m) => {
+        const def = toModelDef(m, overrides[m.id]);
+        const map = def.thinkingLevelMap ?? detected.get(m.id)?.map;
+        if (map) {
+          def.thinkingLevelMap = map;
+          // An explicit user reasoning flag (override) always wins.
+          if (overrides[m.id]?.reasoning === undefined) def.reasoning = true;
+        }
+        return def;
+      });
 
     // Persist the catalog (best effort) so future cold starts restore
     // instantly. A failing persist must not break the refresh itself.
@@ -261,4 +322,18 @@ export function makeRefreshModels(
 
     return lastGood;
   };
+}
+
+/** Persist a detected map; failures are non-fatal (detection still applies). */
+function saveAutoMap(
+  options: MakeRefreshModelsOptions,
+  modelId: string,
+  map: ThinkingLevelMap | undefined,
+): void {
+  if (!options.saveAutoMap || map === undefined) return;
+  try {
+    options.saveAutoMap(modelId, map);
+  } catch {
+    // persistence hiccup — the in-memory map still applies this run
+  }
 }
