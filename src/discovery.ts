@@ -334,11 +334,13 @@ export function makeRefreshModels(
         const ctxOpen = !pinned(o?.contextWindow, o?.contextWindowAuto);
         const maxOpen = !pinned(o?.maxTokens, o?.maxTokensAuto);
         const decl = declared?.get(m.id);
-        if (ctxOpen && decl?.maxInputTokens !== undefined) def.contextWindow = decl.maxInputTokens;
-        if (maxOpen && decl?.maxOutputTokens !== undefined) def.maxTokens = decl.maxOutputTokens;
+        const ctxVal = ctxOpen ? decl?.maxInputTokens : undefined;
+        const maxVal = maxOpen ? decl?.maxOutputTokens : undefined;
+        if (ctxVal !== undefined) def.contextWindow = ctxVal;
+        if (maxVal !== undefined) def.maxTokens = maxVal;
         const toSave: { contextWindow?: number; maxTokens?: number } = {};
-        if (ctxOpen && decl?.maxInputTokens !== undefined) toSave.contextWindow = decl.maxInputTokens;
-        if (maxOpen && decl?.maxOutputTokens !== undefined) toSave.maxTokens = decl.maxOutputTokens;
+        if (ctxVal !== undefined) toSave.contextWindow = ctxVal;
+        if (maxVal !== undefined) toSave.maxTokens = maxVal;
         if (Object.keys(toSave).length > 0 && options.saveAutoLimits) {
           try {
             options.saveAutoLimits(m.id, toSave);
