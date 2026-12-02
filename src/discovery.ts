@@ -1,5 +1,8 @@
 import { buildThinkingLevelMap } from "./effort-capabilities.ts";
-import { fetchDeclaredEfforts } from "./model-info-client.ts";
+import {
+  fetchDeclaredModelInfo,
+  type DeclaredModelInfo,
+} from "./model-info-client.ts";
 import { probeEffortLevels } from "./effort-probe.ts";
 
 /**
@@ -49,6 +52,10 @@ export interface ModelOverride {
   reasoning?: boolean;
   input?: string[];
   thinkingLevelMap?: ThinkingLevelMap;
+  /** True when contextWindow was written from the server declaration. */
+  contextWindowAuto?: boolean;
+  /** True when maxTokens was written from the server declaration. */
+  maxTokensAuto?: boolean;
 }
 
 /**
@@ -214,6 +221,8 @@ export interface MakeRefreshModelsOptions {
   getOverrides?: () => Record<string, ModelOverride> | undefined;
   /** Persist an auto-detected (or server-declared) map; failures are non-fatal. */
   saveAutoMap?: (modelId: string, map: ThinkingLevelMap) => void;
+  /** Persist declared context limits; failures are non-fatal. */
+  saveAutoLimits?: (modelId: string, limits: { contextWindow?: number; maxTokens?: number }) => void;
 }
 
 /** Per-model detection outcome: map to apply, and whether the model is hidden (all probes 404). */
@@ -267,18 +276,29 @@ export function makeRefreshModels(
       return lastGood;
     }
 
-    // Effort-level detection for models without a manual/auto map.
-    // Any abort mid-detection = "no evidence": return lastGood unchanged,
-    // save nothing (the never-throws contract holds).
+    // Effort-level detection + context-limit enrichment for models without
+    // pinned (explicit) values. Any abort mid-detection = "no evidence":
+    // return lastGood unchanged, save nothing (the never-throws contract
+    // holds).
     const detected = new Map<string, Detected>();
     const needingDetection = live.filter(
       (m) => overrides[m.id]?.thinkingLevelMap === undefined,
     );
-    if (needingDetection.length > 0) {
-      const declared = await fetchDeclaredEfforts(options.baseUrl, key, ctx.signal);
+    // A limit field is "open" unless the user pinned it explicitly (no auto
+    // marker): open fields take a fresh server declaration each refresh.
+    const pinned = (value: number | undefined, auto: boolean | undefined) =>
+      value !== undefined && auto !== true;
+    const needsLimits = live.some((m) => {
+      const o = overrides[m.id];
+      return !(pinned(o?.contextWindow, o?.contextWindowAuto) &&
+               pinned(o?.maxTokens, o?.maxTokensAuto));
+    });
+    let declared: Map<string, DeclaredModelInfo> | null = null;
+    if (needingDetection.length > 0 || needsLimits) {
+      declared = await fetchDeclaredModelInfo(options.baseUrl, key, ctx.signal);
       const toProbe: string[] = [];
       for (const m of needingDetection) {
-        const levels = declared?.get(m.id);
+        const levels = declared?.get(m.id)?.levels;
         if (levels !== undefined) {
           const map = buildThinkingLevelMap(levels);
           detected.set(m.id, { map, hidden: false });
@@ -300,12 +320,31 @@ export function makeRefreshModels(
     lastGood = live
       .filter((m) => !(detected.get(m.id)?.hidden ?? false))
       .map((m) => {
-        const def = toModelDef(m, overrides[m.id]);
+        const o = overrides[m.id];
+        const def = toModelDef(m, o);
         const map = def.thinkingLevelMap ?? detected.get(m.id)?.map;
         if (map) {
           def.thinkingLevelMap = map;
           // An explicit user reasoning flag (override) always wins.
           if (overrides[m.id]?.reasoning === undefined) def.reasoning = true;
+        }
+        // Context limits: explicit (marker-less) override > fresh server
+        // declaration > auto-persisted value (already applied by toModelDef)
+        // > default.
+        const ctxOpen = !pinned(o?.contextWindow, o?.contextWindowAuto);
+        const maxOpen = !pinned(o?.maxTokens, o?.maxTokensAuto);
+        const decl = declared?.get(m.id);
+        if (ctxOpen && decl?.maxInputTokens !== undefined) def.contextWindow = decl.maxInputTokens;
+        if (maxOpen && decl?.maxOutputTokens !== undefined) def.maxTokens = decl.maxOutputTokens;
+        const toSave: { contextWindow?: number; maxTokens?: number } = {};
+        if (ctxOpen && decl?.maxInputTokens !== undefined) toSave.contextWindow = decl.maxInputTokens;
+        if (maxOpen && decl?.maxOutputTokens !== undefined) toSave.maxTokens = decl.maxOutputTokens;
+        if (Object.keys(toSave).length > 0 && options.saveAutoLimits) {
+          try {
+            options.saveAutoLimits(m.id, toSave);
+          } catch {
+            // persistence hiccup — the in-memory value still applies
+          }
         }
         return def;
       });
