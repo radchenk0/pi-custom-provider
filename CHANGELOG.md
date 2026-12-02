@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.5
+
+- Per-model context limits from the server, ending the one-size-fits-all
+  128k/8k defaults. On a live refresh the package reads
+  `max_input_tokens` / `max_output_tokens` from `GET /model/info` (top
+  level of each entry, `model_info` as fallback) — the same request it
+  already makes for reasoning-effort declaration, so no extra HTTP calls.
+- Precedence per field: an explicit hand-written `contextWindow`/`maxTokens`
+  in the registry always wins; otherwise the fresh server declaration
+  applies and is persisted to the registry with `contextWindowAuto` /
+  `maxTokensAuto` markers (same mechanics as `thinkingLevelMapAuto`).
+  Server-side changes re-apply on the next live refresh — no re-detection
+  step. To pin a value permanently, delete its `*Auto` marker.
+- Undeclared or garbage (non-positive-integer) values are ignored per
+  field: the model keeps its auto-persisted value or the default.
+- Frozen contracts unchanged: warm refresh stays network-free, the
+  catalog refresh never throws, an aborted refresh saves nothing.
+
 ## 0.1.4
 
 - The `/login` entry is renamed from "Add model server" to "Local"

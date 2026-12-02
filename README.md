@@ -65,6 +65,17 @@ a level from the cycle, a string is the `reasoning_effort` value sent.
 Re-detect a model by deleting its entry under `models`. Edits apply on the
 next start (or `/reload`).
 
+### Context window and max tokens, automatically
+
+`contextWindow` and `maxTokens` are enriched from the server's
+`GET /model/info` declaration (`max_input_tokens` / `max_output_tokens`) on
+every live refresh; declared values are persisted to the registry with
+`contextWindowAuto` / `maxTokensAuto` markers, so server-side changes
+propagate without any re-detection step. A hand-written
+`contextWindow`/`maxTokens` (no marker) always wins; to pin a value
+permanently, delete its `*Auto` marker. Models the server does not declare
+keep the default (128k / 8k) or their previously declared values.
+
 ## Security
 
 - Keys live only in pi's credential store (`~/.pi/agent/auth.json`) —

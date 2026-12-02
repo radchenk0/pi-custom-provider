@@ -26,11 +26,11 @@ install instructions is allowed).
 
 | Module | Responsibility |
 |---|---|
-| `src/registry.ts` | Manifest `<agentDir>/pi-custom-provider.json`: atomic tmp+rename writes (mode 600), `CorruptRegistryError`, `normalizeBaseUrl`, `recordAutoMap` |
+| `src/registry.ts` | Manifest `<agentDir>/pi-custom-provider.json`: atomic tmp+rename writes (mode 600), `CorruptRegistryError`, `normalizeBaseUrl`, `recordAutoMap`, `recordAutoLimits` |
 | `src/auth-store.ts` | The ONLY module touching `auth.json`, via host `AuthStorage` (managed-install dist import); sync `readKeySync` for refresh; `AuthStoreUnavailableError` fallback |
 | `src/discovery.ts` | `fetchModels` + `makeRefreshModels`: live catalog, defaults/overrides, last-good fallback, catalog persist/publish, effort-detection orchestration |
 | `src/effort-capabilities.ts` | Pure: wire values ↔ pi thinking levels, map builder, declaration parser |
-| `src/model-info-client.ts` | `GET /model/info` declared efforts; ANY failure → `null` |
+| `src/model-info-client.ts` | `GET /model/info` declared efforts + context limits; ANY failure → `null` |
 | `src/effort-probe.ts` | 7 parallel `max_tokens: 1` probes; `chat: false` ONLY on all-7-404 |
 | `src/login.ts` | `/login` add-server flow: url → name → key → validate → add |
 | `src/commands.ts` | `/pi-custom-provider` list / remove |
@@ -48,8 +48,9 @@ install instructions is allowed).
   `example.com` placeholders.
 - Corrupt registry → treat as empty + one notification; the read path
   never overwrites the corrupt file.
-- Explicit registry fields (`reasoning: false`, manual `thinkingLevelMap`)
-  always win over auto-detection. Abort mid-detection never hides a
+- Explicit registry fields (`reasoning: false`, manual `thinkingLevelMap`,
+  marker-less `contextWindow`/`maxTokens`) always win over auto-detection
+  and server declarations. Abort mid-detection never hides a
   model; maps from probes completed before the abort may persist (valid
   evidence).
 - Agent dir: `PI_CODING_AGENT_DIR ?? ~/.pi/agent`; all file paths derive
