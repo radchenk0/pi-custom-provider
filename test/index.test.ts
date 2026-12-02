@@ -227,3 +227,32 @@ test("refresh wires saveAutoMap: detected map lands in the registry, no re-detec
     await srv.stop();
   }
 });
+
+test("seeded registry: declared context limits persist into the registry with auto markers", async () => {
+  const srv = await startMockOpenAI([{ id: "m1" }], {
+    modelInfo: [
+      { model_name: "m1", max_input_tokens: 991808, max_output_tokens: 262144 },
+    ],
+  });
+  try {
+    const store = inMemoryAuthStore();
+    await store.storeKey("local", "test-key");
+    writeRegistry({ local: { name: "local", baseUrl: srv.url } });
+
+    const pi = mockPi();
+    createExtension({ authStore: store })(pi.api);
+    const cfg = pi.providers["local"];
+    const models = await cfg.refreshModels({ signal: AbortSignal.timeout(10000) });
+    assert.equal(models[0].contextWindow, 991808);
+    assert.equal(models[0].maxTokens, 262144);
+
+    const { readRegistry } = await import("../src/registry.ts");
+    const m1 = readRegistry()["local"].models?.m1;
+    assert.equal(m1?.contextWindow, 991808);
+    assert.equal(m1?.contextWindowAuto, true);
+    assert.equal(m1?.maxTokens, 262144);
+    assert.equal(m1?.maxTokensAuto, true);
+  } finally {
+    await srv.stop();
+  }
+});

@@ -11,6 +11,7 @@ import {
   CorruptRegistryError,
   readRegistry,
   readRegistryOrEmpty,
+  recordAutoLimits,
   recordAutoMap,
   writeRegistry,
   type ProviderEntry,
@@ -81,6 +82,7 @@ export function createExtension(options: CreateExtensionOptions = {}) {
           // persisted mid-run applies from the next refresh on.
           getOverrides: () => readRegistryOrEmpty()[entry.name]?.models,
           saveAutoMap: (modelId, map) => recordAutoMap(entry.name, modelId, map),
+          saveAutoLimits: (modelId, limits) => recordAutoLimits(entry.name, modelId, limits),
         }),
       });
     };
