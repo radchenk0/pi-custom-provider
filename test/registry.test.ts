@@ -17,6 +17,7 @@ const {
   normalizeBaseUrl,
   CorruptRegistryError,
   recordAutoMap,
+  recordAutoLimits,
 } = await import("../src/registry.ts");
 import type { ThinkingLevelMap } from "../src/discovery.ts";
 
@@ -159,4 +160,49 @@ test("readRegistry round-trips thinkingLevelMap nulls and strings untouched", ()
   assert.deepEqual(entry.models?.m1?.thinkingLevelMap, QWEN_MAP);
   assert.equal(entry.models?.m1?.thinkingLevelMap?.high, null);
   assert.equal(entry.models?.m1?.thinkingLevelMap?.off, "none");
+});
+
+test("recordAutoLimits: writes values + auto markers, preserves other fields", () => {
+  writeRegistry({
+    p: {
+      name: "p",
+      baseUrl: "http://x/v1",
+      models: { m1: { reasoning: false, thinkingLevelMap: QWEN_MAP } },
+    },
+  });
+  recordAutoLimits("p", "m1", { contextWindow: 262144, maxTokens: 16384 });
+  assert.deepEqual(readRegistry()["p"].models?.m1, {
+    reasoning: false,
+    thinkingLevelMap: QWEN_MAP,
+    contextWindow: 262144,
+    contextWindowAuto: true,
+    maxTokens: 16384,
+    maxTokensAuto: true,
+  });
+});
+
+test("recordAutoLimits: refresh updates an existing auto value, other field untouched", () => {
+  writeRegistry({ p: { name: "p", baseUrl: "http://x/v1" } });
+  recordAutoLimits("p", "m1", { contextWindow: 262144, maxTokens: 16384 });
+  recordAutoLimits("p", "m1", { contextWindow: 524288 });
+  assert.deepEqual(readRegistry()["p"].models?.m1, {
+    contextWindow: 524288,
+    contextWindowAuto: true,
+    maxTokens: 16384,
+    maxTokensAuto: true,
+  });
+});
+
+test("recordAutoLimits: empty limits → no write (file content unchanged)", () => {
+  writeRegistry({ p: { name: "p", baseUrl: "http://x/v1" } });
+  const before = readFileSync(registryPath(), "utf8");
+  recordAutoLimits("p", "m1", {});
+  assert.equal(readFileSync(registryPath(), "utf8"), before);
+});
+
+test("recordAutoLimits: unknown provider → no throw, file untouched", () => {
+  writeRegistry({ p: { name: "p", baseUrl: "http://x/v1" } });
+  const before = readFileSync(registryPath(), "utf8");
+  recordAutoLimits("ghost", "m1", { contextWindow: 1 });
+  assert.equal(readFileSync(registryPath(), "utf8"), before);
 });

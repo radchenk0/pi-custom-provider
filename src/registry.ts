@@ -17,6 +17,10 @@ export interface ModelOverride {
   thinkingLevelMap?: ThinkingLevelMap;
   /** True when the map was written by auto-detection (visible/editable). */
   thinkingLevelMapAuto?: boolean;
+  /** True when contextWindow was written from the server declaration. */
+  contextWindowAuto?: boolean;
+  /** True when maxTokens was written from the server declaration. */
+  maxTokensAuto?: boolean;
 }
 
 export interface ProviderEntry {
@@ -118,6 +122,37 @@ export function recordAutoMap(
       thinkingLevelMap: map,
       thinkingLevelMapAuto: true,
       ...(existing?.reasoning === undefined ? { reasoning: true } : {}),
+    },
+  };
+  writeRegistry(current);
+}
+
+/**
+ * Persist declared context limits (from GET /model/info) onto a model
+ * entry with auto markers. Nothing passed → no write. The caller filters
+ * out explicit (marker-less) values; this writer only merges what it is
+ * given, preserving every other field.
+ */
+export function recordAutoLimits(
+  providerName: string,
+  modelId: string,
+  limits: { contextWindow?: number; maxTokens?: number },
+): void {
+  if (limits.contextWindow === undefined && limits.maxTokens === undefined) return;
+  const current = readRegistryOrEmpty();
+  const entry = current[providerName];
+  if (!entry) return;
+  const existing = entry.models?.[modelId];
+  entry.models = {
+    ...entry.models,
+    [modelId]: {
+      ...existing,
+      ...(limits.contextWindow !== undefined
+        ? { contextWindow: limits.contextWindow, contextWindowAuto: true }
+        : {}),
+      ...(limits.maxTokens !== undefined
+        ? { maxTokens: limits.maxTokens, maxTokensAuto: true }
+        : {}),
     },
   };
   writeRegistry(current);
