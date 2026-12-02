@@ -8,7 +8,13 @@ import type { AddressInfo } from "node:net";
 
 export interface ModelInfoEntry {
   model_name: string;
-  model_info?: { reasoning_effort_levels?: unknown };
+  max_input_tokens?: unknown;
+  max_output_tokens?: unknown;
+  model_info?: {
+    reasoning_effort_levels?: unknown;
+    max_input_tokens?: unknown;
+    max_output_tokens?: unknown;
+  };
 }
 
 export interface ChatCall {
